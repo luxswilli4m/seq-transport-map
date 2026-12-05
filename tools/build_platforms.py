@@ -80,7 +80,7 @@ try:
     _NET0 = json.load(open(os.path.join(REPO, "data", "network.json")))["data"]["stops"]
 except Exception:
     _NET0 = {}
-ALL = sorted(k for k, s in _NET0.items() if s[3] in ("train", "busway", "busstn") and k in stops and k not in BAU and k not in EXTRA)
+ALL = sorted(k for k, s in _NET0.items() if s[3] in ("train", "busway", "busstn", "tram") and k in stops and k not in BAU and k not in EXTRA)
 def plabel(name, code):
     m = re.search(r",\s*platform\s+(\w+)\s*$", name, re.I)
     if m: return m.group(1)
@@ -230,6 +230,7 @@ for sid in BAU + EXTRA + ALL:
         keep.append([[round(a, 6), round(c, 6)] for a, c in b.exterior.coords]); p["box"] = 1
     for p in pts:
         p.pop("sn", None); p.pop("got", None)
+    if sid in ALL and not pts and not keep: continue   # turnbacks, relief points: nothing to draw
     out.append({"id": sid, "name": st["stop_name"], "areas": keep, "pts": sorted(pts, key=lambda p: (int(re.match(r"\d*", p["n"]).group() or 999), p["n"]))})
     if area is not None and sid not in ALL: print("  nearest area to each number (m):", [round(min(g.distance(Point(p["ll"])) for g in getattr(area,"geoms",[area]))*111000) for p in pts])
     if sid not in ALL or not pts: print(st["stop_name"], "areas", len(keep), "numbers", [p["n"] for p in pts])
