@@ -65,6 +65,16 @@
      ]
     }
    }
+  },
+  "tamborine": {
+   "read": "2026-12-05",
+   "groups": {},
+   "suburbs": [
+    "Tamborine Mountain",
+    "North Tamborine",
+    "Eagle Heights"
+   ],
+   "hours": "From Tamborine Mountain (Monday to Friday): 6am to Helensvale station (arrives 7am); 6:30am to Beenleigh station (arrives 7:30am); 8:30am to Helensvale station (arrives 9:30am); 1:30pm to Helensvale station (arrives 2:30pm); 4pm to Helensvale station (arrives 5pm). To Tamborine Mountain (Monday to Friday): 9:30am from Helensvale station (arrives 10:30am); 12:30pm from Helensvale station (arrives 1:30pm); 2:30pm from Helensvale station (arrives 3:30pm); 6pm from Helensvale station (arrives 7pm); 6:20pm from Beenleigh station (arrives 7:30pm). No service on weekends or public holidays"
   }
  },
  "notes": {}

@@ -849,6 +849,8 @@ function odWire(){pB.querySelectorAll("[data-odll]").forEach(a=>a.onclick=e=>{e.
   pB.querySelectorAll("[data-odg]").forEach(a=>a.onclick=e=>{e.preventDefault();const [ai,gi]=a.dataset.odg.split(",").map(Number);odCard(ai,gi,true)})}
 const odLink=a=>`<p class="odlink"><a href="${esc(a.page)}" target="_blank" rel="noopener">Hours, booking and details at Translink ↗</a></p>`;
 function odStarts(a){if(!a.starts)return "";const t=bneNow().ymd,d=a.starts.replace(/-/g,"");if(t>=d)return "";const dt=new Date(a.starts+"T00:00:00+10:00");return "Starts "+dt.toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long",timeZone:"Australia/Brisbane"})}
+// hours/timetable text from Translink's page, one line per day or trip ("…; …" and "… . …" become lines)
+const odHours=t=>t.split(/;\s+|\.\s+(?=[A-Z])/).map(x=>{const m=x.match(/^([^:]{3,60}):\s+(.*)$/);return m?`<b>${esc(m[1])}</b><br>${esc(m[2])}`:esc(x)}).join("<br>");
 const odNotes=list=>list&&list.length?`<div class="odwarn">${list.map(n=>`<p>⚠ ${esc(n)}</p>`).join("")}</div>`:"";
 function odOverview(){const others="";
   const h=odNotes([...(OD.notes||[]),...OD.areas.flatMap(a=>(a.notes||[]).map(n=>a.name+": "+n))])+OD.areas.map((a,ai)=>`<div class="grp">${esc(a.name)}</div>${odStarts(a)?`<div class="odstart">${odStarts(a)}</div>`:""}<div class="odhow">${esc(a.how)}</div>`+a.groups.map((g,gi)=>`<div class="odg"><a href="#" data-odg="${ai},${gi}">${esc(g.name)}</a></div>`).join("")+odLink(a)).join("")
@@ -856,12 +858,13 @@ function odOverview(){const others="";
   openPanel("On-demand services",`Flexible, pre-booked buses · Translink map files, ${esc(OD.updated)}`,h,{view:"od"});backState=null;pBack.style.display="none";odWire()}
 function odCard(ai,gi,fit){const a=OD.areas[ai];let h=odNotes(a.notes)+`<div class="odhow">${esc(a.how)}</div>`,sub="On-demand service area";
   if(odStarts(a))h=`<div class="odstart">${odStarts(a)}</div>`+h;
-  if(!(gi>=0&&a.groups[gi].hours)&&a.hours)h+=`<div class="grp">Hours</div><div class="odhow">${esc(a.hours)}</div>`;
-  if(gi>=0){const g=a.groups[gi];sub=esc(g.name);if(g.hours)h+=`<div class="grp">Hours</div><div class="odhow">${esc(g.hours)}</div>`;
+  if(!(gi>=0&&a.groups[gi].hours)&&a.hours)h+=`<div class="grp">Hours</div><div class="odhow">${odHours(a.hours)}</div>`;
+  if(gi>=0){const g=a.groups[gi];sub=esc(g.name);if(g.hours)h+=`<div class="grp">${a.suburbs?"Times":"Hours"}</div><div class="odhow">${odHours(g.hours)}</div>`;
     if(g.dests){h+=(g.pickup?`<div class="grp">Picks up in</div><div class="odhow">${esc(g.pickup)}</div>`:"")+`<div class="grp">${esc(a.dlabel||"Destinations")}</div>`+odDestHTML(g.dests,ai)}
     else h+=`<div class="grp">Key locations (both roam zones)</div>`+odDestHTML(a.dests||[],ai);if(fit)odFit(g.zones)}
   else h+=`<div class="grp">Key locations</div>`+odDestHTML(a.dests||[],ai);
   if(a.traced)h+=`<div class="odnote">Area traced from Translink's map picture, so the edges are approximate.</div>`;
+  if(a.suburbs)h+=`<div class="odnote">Translink doesn't publish a map of this area, so the pick-up area is drawn from the official borders of the suburbs Translink lists. Both are rechecked every week.</div>`;
   if(a.auto)h+=`<div class="odnote">This service was added to the map automatically from Translink's website and hasn't been checked yet. See Translink for full details.</div>`;
   openPanel(a.name,sub,h+odLink(a)+`<div class="odnote"><a href="#" id="odAll">‹ All on-demand areas</a></div>`,{view:"odv"});setBack({kind:"od"});odWire();document.getElementById("odAll").onclick=e=>{e.preventDefault();odOverview()}}
 async function toggleOD(){const btn=document.getElementById("odBtn");

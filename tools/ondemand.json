@@ -1,5 +1,5 @@
 {
- "_help": "On-demand areas shown by the 'On demand' button. Each area points at Translink's page that links to its map files (KML). The weekly refresh re-reads these pages. 'how' is the short explanation shown on the card. See README.md, section 'On-demand areas'. Traced areas: 'picture' says which Translink page shows the area's map picture; tools/trace_ondemand.py re-traces it when the picture changes. 'not_drawn' lists on-demand pages that are deliberately left off the map (outside SEQ, or no map), so they don't raise an issue.",
+ "_help": "On-demand areas shown by the 'On demand' button. Each area points at Translink's page that links to its map files (KML). The weekly refresh re-reads these pages. 'how' is the short explanation shown on the card. See README.md, section 'On-demand areas'. Traced areas: 'picture' says which Translink page shows the area's map picture; tools/trace_ondemand.py re-traces it when the picture changes. 'not_drawn' lists on-demand pages that are deliberately left off the map (outside SEQ, or no map), so they don't raise an issue. Areas with 'suburbs' are drawn from those suburbs' official borders (tools/od_suburbs.py); tools/sync_ondemand.py keeps the suburb names, timetable and stations in step with Translink's page.",
  "areas": [
   {
    "id": "gc",
@@ -132,11 +132,32 @@
      ]
     }
    ]
+  },
+  {
+   "id": "tamborine",
+   "name": "Tamborine Mountain on demand (DRT)",
+   "page": "https://translink.com.au/travel-with-us/on-demand/mt-tamborine",
+   "how": "Shared, pre-booked service. It picks you up anywhere in the pick-up area and travels direct to Helensvale or Beenleigh station, and back again at set times. Weekdays only. Book with TransitCare on 1300 153 636 at least an hour ahead (by 6pm the day before for the first trip of the day).",
+   "suburbs": [
+    "Tamborine Mountain",
+    "North Tamborine",
+    "Eagle Heights"
+   ],
+   "groups": [
+    {
+     "name": "Pick-up area: Tamborine Mountain, North Tamborine and Eagle Heights",
+     "zone": "tamborine",
+     "hours": "From Tamborine Mountain (Monday to Friday): 6am to Helensvale station (arrives 7am); 6:30am to Beenleigh station (arrives 7:30am); 8:30am to Helensvale station (arrives 9:30am); 1:30pm to Helensvale station (arrives 2:30pm); 4pm to Helensvale station (arrives 5pm). To Tamborine Mountain (Monday to Friday): 9:30am from Helensvale station (arrives 10:30am); 12:30pm from Helensvale station (arrives 1:30pm); 2:30pm from Helensvale station (arrives 3:30pm); 6pm from Helensvale station (arrives 7pm); 6:20pm from Beenleigh station (arrives 7:30pm). No service on weekends or public holidays",
+     "dests": [
+      "Beenleigh station",
+      "Helensvale station"
+     ]
+    }
+   ]
   }
  ],
  "not_drawn": {
   "/travel-with-us/on-demand/toowoomba": "outside SEQ",
-  "/travel-with-us/on-demand/hervey-bay": "outside SEQ",
-  "/travel-with-us/on-demand/mt-tamborine": "Translink doesn't publish a map of its area; it runs to Helensvale and Beenleigh stations"
+  "/travel-with-us/on-demand/hervey-bay": "outside SEQ"
  }
 }

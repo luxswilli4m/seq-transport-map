@@ -301,6 +301,33 @@ try:
     areas = []
     TRACED = json.load(open(os.path.join(REPO, "tools", "ondemand_traced.json")))
     for a in CFG["areas"]:
+        if a.get("suburbs"):
+            # area Translink describes only by suburb names (Tamborine Mountain): official suburb borders from
+            # tools/od_suburbs.py, rechecked each Overture release; the names and timetable are kept up to date
+            # from Translink's page by tools/sync_ondemand.py
+            sys.path.insert(0, os.path.join(REPO, "tools"))
+            from od_suburbs import borders
+            g = a["groups"][0]
+            bd = borders(a["suburbs"])
+            exact = {n.lower(): ll for n, ll in stops}
+            dl = []
+            for d in g["dests"]:
+                n = d if isinstance(d, str) else d["n"]
+                ll = exact.get(n.lower())
+                dl.append({"n": n, "ll": ll} if ll else dest_pin(d, stops, [], centroid(bd["zone"]), None, 60.0))
+            out = {k: a[k] for k in ("id", "name", "page", "how")}
+            out.update({"groups": [{"name": g["name"], "zones": [bd["zone"]], "hours": g.get("hours"), "dests": dl}],
+                        "suburbs": True, "dlabel": "Runs to"})
+            notes = list(SYNC_NOTES.get(a["id"], []))
+            if bd.get("missing"):
+                notes.append("No border could be found for " + ", ".join(bd["missing"]) + ", so the area shown may be smaller than the real one.")
+            if notes:
+                out["notes"] = notes
+            areas.append(out)
+            print(f"{a['name']}: suburb borders for {bd['found']} (inside them: {bd['inside']}; not found: {bd['missing']})")
+            for d in dl:
+                print(f"   {'pin ' if d['ll'] else '----'} {d['n']}")
+            continue
         if a.get("traced"):
             # shapes traced from Translink's map pictures (tools/ondemand_traced.json); pins matched by name
             groups = []

@@ -114,6 +114,53 @@ def blocks(lines, groups):
 
 
 norm = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+
+def suburbs_in(lines):
+    """'You can catch the service from Tamborine Mountain, North Tamborine and Eagle Heights.' -> the names"""
+    for l in lines:
+        m = re.search(r"(?:catch the service|pick you up|picks you up|pick-?up area[^:]*?)\s+(?:from|in|includes?)\s+(.+?)(?:\.|\s+before\b|\s+then\b|$)", l, re.I)
+        if m:
+            parts = [p.strip() for p in re.split(r",\s*|\s+and\s+|\s+or\s+", m.group(1)) if p.strip()]
+            if parts and all(re.fullmatch(r"[A-Z][A-Za-z' -]{2,40}", p) for p in parts):
+                return parts
+    return None
+
+
+def timetable_in(h):
+    """Timetables given as tables under headings ("From Tamborine Mountain", "To Tamborine Mountain").
+    Returns (text for the card, place names in the tables)."""
+    out, places = [], []
+    for head, body in re.findall(r"<h\d[^>]*>(.*?)</h\d>(.*?)(?=<h\d|$)", h, re.S):
+        head = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", head))).strip()
+        t = re.search(r"<table.*?</table>", body, re.S)
+        if not t or not re.match(r"(from|to)\b", head, re.I):
+            continue
+        rows = []
+        for tr in re.findall(r"<tr.*?</tr>", t.group(0), re.S):
+            cells = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", c))).strip() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, re.S)]
+            if cells:
+                rows.append(cells)
+        if not rows:
+            continue
+        places += [r[0] for r in rows if r[0] not in places]
+        note = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", body.split("<table")[0]))).strip()
+        trips = []
+        for c in range(1, max(len(r) for r in rows)):
+            stops = [(r[0], r[c]) for r in rows if c < len(r) and re.search(r"\d", r[c])]
+            if len(stops) >= 2:
+                if re.match(r"from\b", head, re.I):
+                    trips.append(f"{stops[0][1]} to {stops[-1][0]} (arrives {stops[-1][1]})")
+                else:
+                    trips.append(f"{stops[0][1]} from {stops[0][0]} (arrives {stops[-1][1]})")
+            elif len(stops) == 1:
+                trips.append(f"{stops[0][1]} {stops[0][0]}")
+        if trips:
+            days = "Monday to Friday" if re.search(r"monday to friday", note, re.I) else ""
+            out.append(f"{head}{' (' + days + ')' if days else ''}: " + "; ".join(trips))
+    if out and re.search(r"not (currently )?operate on weekends", h, re.I):
+        out.append("No service on weekends or public holidays")
+    return (". ".join(out) or None), places
 dname = lambda d: d if isinstance(d, str) else d["n"]
 
 
@@ -137,13 +184,37 @@ def main():
             aid, prev = a["id"], seen.get(a["id"], {})
             first = not prev
             try:
-                lines = page_text(fetch(a["page"]))
+                raw = fetch(a["page"])
+                lines = page_text(raw)
             except Exception as e:
                 notes.setdefault(aid, []).append(f"Translink's page for this service couldn't be read on {TODAY.day} {TODAY:%B %Y}, "
                                                  "so its hours and key locations may be out of date. Check Translink's page.")
                 log.append(f"{a['name']}: {e}")
                 continue
             now = {"read": TODAY.isoformat(), "groups": {}}
+            if a.get("suburbs"):
+                # area described by suburb names (Tamborine Mountain): the names, the timetable and the stations
+                # it runs to are all read from the page; the borders themselves come from tools/od_suburbs.py
+                g = a["groups"][0]
+                subs, (tt, places) = suburbs_in(lines), timetable_in(raw)
+                now.update({"suburbs": subs or prev.get("suburbs"), "hours": tt or prev.get("hours")})
+                if subs is None:
+                    notes.setdefault(aid, []).append("The list of pick-up suburbs couldn't be found on Translink's page any more; the area shown may be out of date.")
+                elif subs != a["suburbs"]:
+                    log.append(f"{a['name']}: pick-up suburbs {a['suburbs']} -> {subs}")
+                    a["suburbs"] = subs; changed[src] = True
+                    g["name"] = "Pick-up area: " + (", ".join(subs[:-1]) + " and " + subs[-1] if len(subs) > 1 else subs[0])
+                if tt is None:
+                    notes.setdefault(aid, []).append("The timetable couldn't be found on Translink's page any more; the times shown may be out of date.")
+                elif tt != g.get("hours"):
+                    log.append(f"{a['name']}: times {g.get('hours')!r} -> {tt!r}")
+                    g["hours"] = tt; changed[src] = True
+                stations = [p for p in places if subs and norm(p) not in {norm(x) for x in subs}]
+                if stations and [dname(d) for d in g["dests"]] != stations:
+                    log.append(f"{a['name']}: runs to {[dname(d) for d in g['dests']]} -> {stations}")
+                    g["dests"] = stations; changed[src] = True
+                seen[aid] = now
+                continue
             if a.get("traced"):
                 parts, extra = blocks(lines, a["groups"])
                 for z in extra:
