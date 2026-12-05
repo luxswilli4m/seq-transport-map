@@ -247,10 +247,10 @@ function lineBadge(nm){return `<span class="rb" data-line="${esc(nm)}" style="ba
 const panel=document.getElementById("panel"),pT=document.getElementById("pTitle"),pS=document.getElementById("pSub"),pB=document.getElementById("pBody"),pBack=document.getElementById("pBack");
 let ctx=null;      // current stop context {id, web}
 let backState=null;// set when a route is opened from a stop card
-const MINI_VIEWS=new Set(["gc","gcv","od","odv","pj","pjv","hm","hmv","rb","rbv"]);   // map-layer cards that shrink instead of closing
+const MINI_VIEWS=new Set(["gc","gcv","od","odv","pj","pjv","hm","hmv","rb","rbv","ml","mlv"]);   // map-layer cards that shrink instead of closing
 const PHONE_MQ="(max-width:640px), (max-height:500px) and (pointer:coarse)";
 function isPhone(){return matchMedia(PHONE_MQ).matches}
-function openPanel(t,s,html,opt){opt=opt||{};if(typeof TRK!=="undefined"&&TRK&&!(opt.veh&&opt.veh.trip===TRK.trip))trkStop();{const g=MINI_VIEWS.has(opt.view)&&!isPhone(),xb=document.getElementById("pClose");panel.classList.remove("mini");panel.classList.toggle("minix",!g);{const mb=document.getElementById("pMin");mb.textContent="–";mb.title="Minimise";mb.setAttribute("aria-label","Minimise")}xb.textContent=g?"–":"×";xb.title=g?"Minimise":"Close";xb.setAttribute("aria-label",xb.title)}if(opt.view!=="cn"&&typeof cnLayers==="function")cnLayers(false);{const pc=document.getElementById("pCn");if(pc)pc.style.display="none"}vehFocus=opt.veh||null;view=opt.view||"";panel.classList.toggle("wide",!!opt.wide);pT.textContent=t;pS.innerHTML=s;pB.innerHTML=html;panel.style.display="flex";setStar(opt.star||null);
+function openPanel(t,s,html,opt){opt=opt||{};if(typeof mlStop==="function"&&!/^ml/.test(opt.view||""))mlStop();if(typeof TRK!=="undefined"&&TRK&&!(opt.veh&&opt.veh.trip===TRK.trip))trkStop();{const g=MINI_VIEWS.has(opt.view)&&!isPhone(),xb=document.getElementById("pClose");panel.classList.remove("mini");panel.classList.toggle("minix",!g);{const mb=document.getElementById("pMin");mb.textContent="–";mb.title="Minimise";mb.setAttribute("aria-label","Minimise")}xb.textContent=g?"–":"×";xb.title=g?"Minimise":"Close";xb.setAttribute("aria-label",xb.title)}if(opt.view!=="cn"&&typeof cnLayers==="function")cnLayers(false);{const pc=document.getElementById("pCn");if(pc)pc.style.display="none"}vehFocus=opt.veh||null;view=opt.view||"";panel.classList.toggle("wide",!!opt.wide);pT.textContent=t;pS.innerHTML=s;pB.innerHTML=html;panel.style.display="flex";setStar(opt.star||null);
   if(view!=="rt"&&rtFocus){rtFocus=false;syncVehVis()}wire()}
 // ---------- favourites (saved on this device only)
 const FAV={stops:[],routes:[]};try{const f=JSON.parse(localStorage.getItem("seqmap_favs")||"{}");FAV.stops=f.stops||[];FAV.routes=f.routes||[]}catch(e){}
@@ -284,7 +284,7 @@ function wire(){pB.querySelectorAll(".varst [data-s2]").forEach(a=>a.onclick=()=
   pB.querySelectorAll("[data-near]").forEach(el=>el.onclick=()=>openStop(el.dataset.near,true));pB.querySelectorAll("[data-s]").forEach(li=>li.onclick=()=>openStop(li.dataset.s,true))}
 function setSel(id){const s=id&&ST[id];map.getSource("sel").setData(FC(s?[{type:"Feature",properties:{},geometry:{type:"Point",coordinates:[s[2],s[1]]}}]:[]))}
 function clearHL(){webLegs=[];map.getSource("hlvar").setData(FC([]));map.getSource("hl").setData(FC([]));map.getSource("arrows").setData(FC([]));map.getSource("hlstops").setData(FC([]));map.getSource("ends").setData(FC([]))}
-function closePanel(){if(typeof TRK!=="undefined"&&TRK)trkStop();panel.classList.remove("mini");if(typeof cnLayers==="function")cnLayers(false);vehFocus=null;focusRoutes=null;rtFocus=false;view="";rtState=null;syncVehVis();const c=webCam||(backState&&backState.cam);webCam=null;panel.style.display="none";clearHL();setSel(null);ctx=null;backState=null;pBack.style.display="none";if(c)map.flyTo({...c,duration:650})}
+function closePanel(){if(typeof mlStop==="function")mlStop();if(typeof TRK!=="undefined"&&TRK)trkStop();panel.classList.remove("mini");if(typeof cnLayers==="function")cnLayers(false);vehFocus=null;focusRoutes=null;rtFocus=false;view="";rtState=null;syncVehVis();const c=webCam||(backState&&backState.cam);webCam=null;panel.style.display="none";clearHL();setSel(null);ctx=null;backState=null;pBack.style.display="none";if(c)map.flyTo({...c,duration:650})}
 const pCloseBtn=document.getElementById("pClose"),pCloseTxt=pCloseBtn.textContent,pCloseLbl=pCloseBtn.getAttribute("aria-label")||"Close";
 function setMini(on){if(isPhone())return phMini(on);panel.classList.toggle("mini",on);pCloseBtn.textContent=on?"+":"–";pCloseBtn.setAttribute("aria-label",on?"Expand":"Minimise");pCloseBtn.title=on?"Expand":"Minimise"}
 pCloseBtn.onclick=()=>{if(isPhone()){   // phones: ✕ always closes; a map mode (On demand, projects, vendors, heat map) switches off too
@@ -296,6 +296,7 @@ pBack.onclick=()=>{if(!backState)return;const b=backState;backState=null;pBack.s
   if(b.kind==="pj")return pjOverview();if(b.kind==="rb")return rbOverview();if(b.kind==="rbc"){if(!rbOn)return toggleRB(true).then(()=>rbCard(b.id,true));return rbCard(b.id,true)}
   if(b.kind==="ccu")return showCatchups();
   if(b.kind==="notes"){notesTidy();return showNotes()}
+  if(b.kind==="ml")return mlShow();if(b.kind==="mll")return mlLayerCard(b.id);
   if(b.kind==="rcard")return reopenCard(b);
   if(b.kind==="hmon"){rtaBack=null;HMF=b.f||HMF;return toggleHM(b.f)}
   if(b.kind==="rta")return showRTA();if(b.kind==="rtav")return rtaDetail(b.i);if(b.kind==="hm")return hmOverview();
@@ -863,10 +864,11 @@ function odCard(ai,gi,fit){const a=OD.areas[ai];let h=odNotes(a.notes)+`<div cla
     if(g.dests){h+=(g.pickup?`<div class="grp">Picks up in</div><div class="odhow">${esc(g.pickup)}</div>`:"")+`<div class="grp">${esc(a.dlabel||"Destinations")}</div>`+odDestHTML(g.dests,ai)}
     else h+=`<div class="grp">Key locations (both roam zones)</div>`+odDestHTML(a.dests||[],ai);if(fit)odFit(g.zones)}
   else h+=`<div class="grp">Key locations</div>`+odDestHTML(a.dests||[],ai);
+  h+=`<div class="nbar"><button class="btn" id="odCopy">Copy ${gi>=0?"this area":"these areas"} to My layers</button></div>`;
   if(a.traced)h+=`<div class="odnote">Area traced from Translink's map picture, so the edges are approximate.</div>`;
   if(a.suburbs)h+=`<div class="odnote">Translink doesn't publish a map of this area, so the pick-up area is drawn from the official borders of the suburbs Translink lists. Both are rechecked every week.</div>`;
   if(a.auto)h+=`<div class="odnote">This service was added to the map automatically from Translink's website and hasn't been checked yet. See Translink for full details.</div>`;
-  openPanel(a.name,sub,h+odLink(a)+`<div class="odnote"><a href="#" id="odAll">‹ All on-demand areas</a></div>`,{view:"odv"});setBack({kind:"od"});odWire();document.getElementById("odAll").onclick=e=>{e.preventDefault();odOverview()}}
+  openPanel(a.name,sub,h+odLink(a)+`<div class="odnote"><a href="#" id="odAll">‹ All on-demand areas</a></div>`,{view:"odv"});setBack({kind:"od"});odWire();{const cb=document.getElementById("odCopy");if(cb)cb.onclick=()=>{const gs=gi>=0?[a.groups[gi]]:a.groups;mlCopyIn(gi>=0?a.groups[gi].name:a.name,gs.flatMap(g=>g.zones||[]))}}document.getElementById("odAll").onclick=e=>{e.preventDefault();odOverview()}}
 async function toggleOD(){const btn=document.getElementById("odBtn");
   if(odOn){odOn=false;odVis(false);odLayers(false);btn.classList.remove("odon");if(view==="od"||view==="odv")closePanel();return}
   if(typeof gcOn!=="undefined"&&gcOn)await toggleGC();if(typeof pjOn!=="undefined"&&pjOn)await togglePJ(pjOn);if(typeof hmOn!=="undefined"&&hmOn)await toggleHM();if(typeof rbOn!=="undefined"&&rbOn)await toggleRB();
@@ -1431,6 +1433,204 @@ async function notesImport(file){let txt="";try{txt=await file.text()}catch(e){r
   if(!notesSave(a))return showNotes("Couldn't save: this browser's storage is full or blocked.");
   showNotes(`Added ${added} note${added===1?"":"s"}`+(newer?`, updated ${newer} with newer copies`:"")+(same?`, ${same} already here`:"")+".")}
 document.getElementById("notesBtn").onclick=()=>showNotes();
+// ---------- My layers: your own drawings (areas, lines and points) on named layers, kept on this device only.
+// A layer either has its own switch in the "My layers ▾" chip, or is set to "show with" one of the main layers
+// (Trains, Busways…) so it turns on and off with that chip. Layers are shared by exporting a file (GeoJSON or KML,
+// which Google Earth, QGIS and Translink's own map files use) and importing it on another device.
+const ML_KEY="seqmap_mylayers",ML_COLS=["#e11d48","#f97316","#ca8a04","#16a34a","#0891b2","#2563eb","#7c3aed","#db2777","#374151"];
+const ML_KIND={Point:"Point",LineString:"Line",Polygon:"Area"};
+function mlLoad(){try{const d=JSON.parse(localStorage.getItem(ML_KEY)||"null");if(d&&Array.isArray(d.layers))return d}catch(e){}return {layers:[]}}
+let ML=mlLoad(),mlDraw=null,mlEdit=null;
+const mlSave=()=>{try{localStorage.setItem(ML_KEY,JSON.stringify(ML));return true}catch(e){return false}};
+const mlId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const mlL=id=>ML.layers.find(l=>l.id===id);
+const mlWith=k=>{const g=GROUPS.find(x=>x[0]===k);return g?g[1]:""};
+const mlShown=L=>L.on!==false&&(!L.with||!GROUPS.some(g=>g[0]===L.with)||chipState[L.with]!=="off");
+const mlR6=v=>Math.round(v*1e6)/1e6;
+function mlGeo(){const f=[];ML.layers.forEach(L=>{if(!mlShown(L))return;L.feats.forEach(x=>f.push({type:"Feature",properties:{l:L.id,f:x.id,n:x.name||"",c:L.colour},geometry:{type:x.type,coordinates:x.c}}))});return FC(f)}
+function mlSync(){const s=map.getSource("ml");if(s)s.setData(mlGeo());mlChipRender()}
+function mlSetup(){if(map.getSource("ml"))return;
+  map.addSource("ml",{type:"geojson",data:mlGeo()});map.addSource("mld",{type:"geojson",data:FC([])});map.addSource("mlv",{type:"geojson",data:FC([])});
+  const poly=["==",["geometry-type"],"Polygon"],pt=["==",["geometry-type"],"Point"];
+  map.addLayer({id:"ml-fill",type:"fill",source:"ml",filter:poly,paint:{"fill-color":["get","c"],"fill-opacity":.2}});
+  map.addLayer({id:"ml-line",type:"line",source:"ml",filter:["!",pt],layout:{"line-join":"round","line-cap":"round"},paint:{"line-color":["get","c"],"line-width":2.6}});
+  map.addLayer({id:"ml-pt",type:"circle",source:"ml",filter:pt,paint:{"circle-color":["get","c"],"circle-radius":6.5,"circle-stroke-color":"#fff","circle-stroke-width":2}});
+  map.addLayer({id:"ml-lbl",type:"symbol",source:"ml",layout:{"text-field":["get","n"],"text-font":FONT,"text-size":12,"text-offset":[0,1.1],"text-anchor":"top","text-optional":true},paint:{"text-color":["get","c"],"text-halo-color":"#ffffff","text-halo-width":1.6}});
+  map.addLayer({id:"mld-fill",type:"fill",source:"mld",filter:poly,paint:{"fill-color":"#111827","fill-opacity":.12}});
+  map.addLayer({id:"mld-line",type:"line",source:"mld",filter:["!",pt],paint:{"line-color":"#111827","line-width":2.2,"line-dasharray":[2,1.5]}});
+  map.addLayer({id:"mld-pt",type:"circle",source:"mld",filter:pt,paint:{"circle-color":"#ffffff","circle-radius":5,"circle-stroke-color":"#111827","circle-stroke-width":2}});
+  map.addLayer({id:"mlv-pt",type:"circle",source:"mlv",paint:{"circle-color":["case",["get","m"],"#e5e7eb","#ffffff"],"circle-radius":["case",["get","m"],5,8],"circle-stroke-color":"#111827","circle-stroke-width":2}});
+  map.on("click","ml-pt",mlTap);map.on("click","ml-line",mlTap);map.on("click","ml-fill",mlTap)}
+if(map.isStyleLoaded())mlSetup();else map.once("idle",mlSetup);
+// tapping one of your drawings (when not drawing) opens it
+function mlTap(e){if(mlDraw||mlEdit)return;const f=e.features&&e.features[0];if(!f)return;const p=f.properties;setTimeout(()=>mlFeatCard(p.l,p.f),0)}
+// --- the "My layers ▾" chip beside the main layer chips
+const mlChip=document.createElement("div");mlChip.className="chip mlchip";chipBox.appendChild(mlChip);
+function mlChipRender(){const any=ML.layers.some(mlShown);mlChip.classList.toggle("on",any);mlChip.innerHTML=`<span class="dot" style="background:conic-gradient(#e11d48,#ca8a04,#16a34a,#2563eb,#7c3aed,#e11d48);border:1px solid #0004"></span>My layers ▾`;mlChip.title="Your own drawn layers: turn them on or off, or make new ones"}
+mlChipRender();
+mlChip.onclick=e=>{e.stopPropagation();const old=document.getElementById("mlFloat");if(old){old._close();return}
+  const m=document.createElement("div");m.id="mlFloat";m.className="moremenu nfloat mlmenu";document.body.appendChild(m);
+  const draw=()=>{m.innerHTML=(ML.layers.length?ML.layers.map(L=>`<button data-mlt="${esc(L.id)}" role="menuitemcheckbox" aria-checked="${L.on!==false}"><b><span class="mlbox${L.on!==false?" on":""}" style="--c:${L.colour}"></span>${esc(L.name)}</b><span>${L.feats.length} drawing${L.feats.length===1?"":"s"}${L.with?` · shows with ${esc(mlWith(L.with))}${chipState[L.with]==="off"?" (that layer is off)":""}`:""}</span></button>`).join(""):`<div class="sub" style="padding:10px 12px">No layers of your own yet.</div>`)+`<button data-mled role="menuitem"><b>${ML.layers.length?"Edit my layers…":"+ Make a layer"}</b><span>Draw, name, import and export</span></button>`;
+    m.querySelectorAll("[data-mlt]").forEach(b=>b.onclick=ev=>{ev.stopPropagation();const L=mlL(b.dataset.mlt);L.on=L.on===false;mlSave();mlSync();draw()});
+    m.querySelector("[data-mled]").onclick=()=>{close();mlShow()};
+    const r=mlChip.getBoundingClientRect(),h=m.offsetHeight,w=m.offsetWidth;m.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+"px";m.style.top=Math.min(r.bottom+6,innerHeight-h-8)+"px"};
+  const close=()=>{m.remove();document.removeEventListener("click",out,true)};m._close=close;const out=ev=>{if(!m.contains(ev.target)&&!mlChip.contains(ev.target))close()};
+  draw();setTimeout(()=>document.addEventListener("click",out,true),0)};
+// main layer chips switching on/off also shows/hides the layers that "show with" them
+{const sg=setGroup;setGroup=function(k,vis){sg(k,vis);if(ML.layers.some(L=>L.with===k))setTimeout(mlSync,0)}}
+// --- drawing on the map: taps add points (pan and zoom still work); freehand drags draw; corners can be dragged
+const mlCont=map.getCanvasContainer();
+const mlLL=e=>{const r=mlCont.getBoundingClientRect(),ll=map.unproject([e.clientX-r.left,e.clientY-r.top]);return [mlR6(ll.lng),mlR6(ll.lat)]};
+function mlDraft(){const s=map.getSource("mld");if(!s)return;if(!mlDraw)return s.setData(FC([]));const p=mlDraw.pts,f=p.map(c=>({type:"Feature",properties:{},geometry:{type:"Point",coordinates:c}}));
+  if(p.length>1)f.push({type:"Feature",properties:{},geometry:mlDraw.type==="Polygon"&&p.length>2?{type:"Polygon",coordinates:[[...p,p[0]]]}:{type:"LineString",coordinates:p}});
+  s.setData(FC(mlDraw.free?f.filter(x=>x.geometry.type!=="Point"):f))}
+function mlStop(){if(mlDraw&&mlDraw.free)map.dragPan.enable();mlDraw=null;if(mlEdit){mlEdit=null;map.dragPan.enable()}mlDraft();const v=map.getSource("mlv");if(v)v.setData(FC([]));map.doubleClickZoom.enable()}
+document.addEventListener("pointerdown",e=>{if(!(mlDraw||mlEdit)||!mlCont.contains(e.target)||!/^ml/.test(view))return;
+  if(mlDraw&&mlDraw.free){e.preventDefault();e.stopPropagation();mlDraw.pts=[mlLL(e)];mlDraw.drag=true;mlDraw.last=[e.clientX,e.clientY];mlDraft()}
+  else if(mlEdit){const r=mlCont.getBoundingClientRect(),h=mlHandle([e.clientX-r.left,e.clientY-r.top]);if(h){e.preventDefault();e.stopPropagation();map.dragPan.disable();mlEditGrab(h)}}},true);
+document.addEventListener("pointermove",e=>{if(mlDraw&&mlDraw.drag){e.preventDefault();if(Math.hypot(e.clientX-mlDraw.last[0],e.clientY-mlDraw.last[1])<5)return;mlDraw.last=[e.clientX,e.clientY];mlDraw.pts.push(mlLL(e));mlDraft()}
+  else if(mlEdit&&mlEdit.drag!=null){e.preventDefault();mlEditMove(mlLL(e))}},true);
+document.addEventListener("pointerup",()=>{if(mlDraw&&mlDraw.drag){mlDraw.drag=false;mlFinish()}else if(mlEdit&&mlEdit.drag!=null){mlEdit.drag=null;map.dragPan.enable();mlEditSave()}},true);
+// while drawing, the map's own taps (which open stops, routes and so on) are held back and used for drawing instead
+{const f0=map.fire;map.fire=function(ev){const t=ev&&(ev.type||ev);
+  if((mlDraw||mlEdit)&&(t==="click"||t==="dblclick")){if(!/^ml/.test(view)){mlStop();return f0.apply(this,arguments)}if(t==="click"&&ev.lngLat)mlClick(ev);return this}
+  return f0.apply(this,arguments)}}
+function mlClick(ev){const ll=[mlR6(ev.lngLat.lng),mlR6(ev.lngLat.lat)];
+  if(mlEdit){if(mlEdit.del){const h=mlHandle([ev.point.x,ev.point.y]);if(h&&!h.m)mlEditDelete(h.i)}return}
+  if(!mlDraw||mlDraw.free)return;mlDraw.pts.push(ll);mlDraft();if(mlDraw.type==="Point")return mlFinish();mlDrawBar()}
+function mlStart(lid,type,free){mlStop();mlDraw={lid,type,free,pts:[]};if(free)map.dragPan.disable();map.doubleClickZoom.disable();
+  const L=mlL(lid);if(L&&L.on===false){L.on=true;mlSave();mlSync()}if(isPhone()&&!panel.classList.contains("mini"))cardMini(true);mlDrawBar()}
+function mlDrawBar(){const b=document.getElementById("mlDrawBar");if(!b)return;if(!mlDraw){b.innerHTML="";b.hidden=true;return}b.hidden=false;const k=ML_KIND[mlDraw.type].toLowerCase(),n=mlDraw.pts.length;
+  b.innerHTML=mlDraw.free?`<span>Drag on the map to draw the ${k}; lift your finger or the mouse to finish.</span><button class="btn" data-mlc>Cancel</button>`
+   :mlDraw.type==="Point"?`<span>Tap the map where the point goes.</span><button class="btn" data-mlc>Cancel</button>`
+   :`<span>Tap the map to add corners${n?` (${n} so far)`:""}. You can still pan and zoom.</span><button class="btn mlgo" data-mlf ${n<(mlDraw.type==="Polygon"?3:2)?"disabled":""}>Finish</button><button class="btn" data-mlu ${n?"":"disabled"}>Undo</button><button class="btn" data-mlc>Cancel</button>`;
+  b.querySelector("[data-mlc]").onclick=()=>{mlStop();mlDrawBar()};const f=b.querySelector("[data-mlf]");if(f)f.onclick=mlFinish;const u=b.querySelector("[data-mlu]");if(u)u.onclick=()=>{mlDraw.pts.pop();mlDraft();mlDrawBar()}}
+function mlFinish(){const d=mlDraw;if(!d)return;const L=mlL(d.lid),need={Point:1,LineString:2,Polygon:3}[d.type];
+  if(!L||d.pts.length<need){if(d.free){d.pts=[];mlDraft();return}return}
+  const c=d.type==="Point"?d.pts[0]:d.type==="Polygon"?[[...d.pts,d.pts[0]]]:d.pts.slice();
+  const n=L.feats.filter(x=>x.type===d.type).length+1,F={id:mlId(),type:d.type,c,name:`${ML_KIND[d.type]} ${n}`,note:""};
+  L.feats.push(F);mlStop();if(!mlSave())return mlLayerCard(L.id,"Couldn't save: this browser's storage is full or blocked.");mlSync();mlFeatCard(L.id,F.id,true)}
+// corner editing: white dots are corners (drag to move; in "remove" mode tap to delete), grey dots between them add a corner
+function mlRing(F){return F.type==="Polygon"?F.c[0].slice(0,-1):F.type==="LineString"?F.c:[F.c]}
+function mlPut(F,pts){F.c=F.type==="Polygon"?[[...pts,pts[0]],...F.c.slice(1)]:F.type==="LineString"?pts:pts[0]}
+function mlHandles(){const s=map.getSource("mlv");if(!s)return;if(!mlEdit)return s.setData(FC([]));const p=mlRing(mlEdit.F),f=p.map((c,i)=>({type:"Feature",properties:{i,m:false},geometry:{type:"Point",coordinates:c}}));
+  if(!mlEdit.del&&mlEdit.F.type!=="Point")for(let i=0;i<p.length-(mlEdit.F.type==="Polygon"?0:1);i++){const a=p[i],b=p[(i+1)%p.length];f.push({type:"Feature",properties:{i,m:true},geometry:{type:"Point",coordinates:[(a[0]+b[0])/2,(a[1]+b[1])/2]}})}
+  s.setData(FC(f))}
+function mlHandle([x,y]){const q=map.queryRenderedFeatures([[x-12,y-12],[x+12,y+12]],{layers:["mlv-pt"]});
+  if(!q.length)return null;q.sort((a,b)=>(a.properties.m?1:0)-(b.properties.m?1:0));return {i:+q[0].properties.i,m:q[0].properties.m===true||q[0].properties.m==="true"}}
+function mlEditStart(lid,fid){mlStop();const L=mlL(lid),F=L&&L.feats.find(x=>x.id===fid);if(!F)return;mlEdit={L,F,del:false,drag:null,undo:[]};map.doubleClickZoom.disable();mlHandles()}
+function mlEditGrab(h){const E=mlEdit;E.undo.push(JSON.stringify(E.F.c));let p=mlRing(E.F);if(h.m){p.splice(h.i+1,0,p[h.i]);mlPut(E.F,p);E.drag=h.i+1}else E.drag=h.i}
+function mlEditMove(ll){const E=mlEdit,p=mlRing(E.F);p[E.drag]=ll;mlPut(E.F,p);map.getSource("ml").setData(mlGeo());mlHandles()}
+function mlEditSave(){mlSave();mlSync();mlHandles();mlEditBar()}
+function mlEditDelete(i){const E=mlEdit,p=mlRing(E.F),min={Point:1,LineString:2,Polygon:3}[E.F.type];if(p.length<=min)return noteFlash(document.getElementById("mlMsg"),`A ${ML_KIND[E.F.type].toLowerCase()} needs at least ${min} corners.`);
+  E.undo.push(JSON.stringify(E.F.c));p.splice(i,1);mlPut(E.F,p);mlEditSave()}
+function mlEditBar(){const b=document.getElementById("mlDrawBar");if(!b)return;if(!mlEdit){b.hidden=true;b.innerHTML="";return}b.hidden=false;const pt=mlEdit.F.type==="Point";
+  b.innerHTML=`<span>${pt?"Drag the white dot to move the point.":mlEdit.del?"Tap a white corner to remove it.":"Drag a white corner to move it, or a grey dot to add a corner."}</span>${pt?"":`<button class="btn${mlEdit.del?" mlgo":""}" data-mld>${mlEdit.del?"Removing corners":"Remove corners"}</button>`}<button class="btn" data-mlu ${mlEdit.undo.length?"":"disabled"}>Undo</button><button class="btn mlgo" data-mlc>Done</button>`;
+  const d=b.querySelector("[data-mld]");if(d)d.onclick=()=>{mlEdit.del=!mlEdit.del;mlHandles();mlEditBar()};
+  b.querySelector("[data-mlu]").onclick=()=>{const u=mlEdit.undo.pop();if(u){mlEdit.F.c=JSON.parse(u);mlEditSave()}};
+  b.querySelector("[data-mlc]").onclick=()=>{mlStop();mlEditBar()}}
+// --- cards
+const mlBin=`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>`;
+function mlNew(name){const used=new Set(ML.layers.map(l=>l.colour));const L={id:mlId(),name:name||`My layer ${ML.layers.length+1}`,colour:ML_COLS.find(c=>!used.has(c))||ML_COLS[ML.layers.length%ML_COLS.length],with:"",on:true,feats:[]};ML.layers.push(L);return L}
+function mlShow(msg){mlStop();nCloseMenu();focusRoutes=null;backState=null;pBack.style.display="none";ctx=null;clearHL();setSel(null);webCam=null;
+  openPanel("My layers",`${ML.layers.length} layer${ML.layers.length===1?"":"s"} · saved on this device only`,
+    `<div class="ntop"><button class="btn" id="mlNewB">+ New layer</button></div><div id="mlMsg" class="nmsg${msg?" show":""}">${esc(msg||"")}</div>
+    <div id="mlList">${ML.layers.length?ML.layers.map(L=>`<div class="nrw"><button class="mleye${L.on!==false?" on":""}" data-eye="${esc(L.id)}" style="--c:${L.colour}" title="${L.on!==false?"Hide":"Show"} this layer" aria-label="${L.on!==false?"Hide":"Show"} ${esc(L.name)}"></button><a href="#" class="nrow" data-ml="${esc(L.id)}"><b>${esc(L.name)}</b><span>${L.feats.length} drawing${L.feats.length===1?"":"s"} · ${L.with?"shows with "+esc(mlWith(L.with)):"own switch in My layers ▾"}</span></a><button class="nbin" data-mlbin="${esc(L.id)}" title="Delete this layer" aria-label="Delete ${esc(L.name)}">${mlBin}</button></div>`).join(""):`<div class="sub">No layers yet. Tap + New layer, then draw areas, lines or points on it.</div>`}</div>
+    <div class="nbar" id="mlBar"><button class="btn" id="mlExpAll" aria-haspopup="true">Export all ▾</button><button class="btn" id="mlImp">Import</button><input type="file" id="mlFile" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml" hidden></div>
+    <div class="odnote">Your layers are saved in this browser on this device only. To share one, export it and send the file (email, Teams, USB); whoever gets it taps Import on their copy of the map. GeoJSON and KML files also open in Google Earth, QGIS and most mapping tools, and Import reads files made there too. Each layer can have its own switch in the <b>My layers ▾</b> button beside the main layers, or show with one of the main layers (for example Trains), turning on and off with it.</div>`,{view:"ml"});
+  document.getElementById("mlNewB").onclick=()=>{const L=mlNew();mlSave();mlSync();mlLayerCard(L.id,null,true)};
+  pB.querySelectorAll("[data-ml]").forEach(a=>a.onclick=e=>{e.preventDefault();mlLayerCard(a.dataset.ml)});
+  pB.querySelectorAll("[data-eye]").forEach(b=>b.onclick=()=>{const L=mlL(b.dataset.eye);L.on=L.on===false;mlSave();mlSync();mlShow()});
+  pB.querySelectorAll("[data-mlbin]").forEach(b=>b.onclick=()=>{const row=b.parentElement,L=mlL(b.dataset.mlbin);noteConfirm(row,row,`Delete “${L.name}” and its ${L.feats.length} drawing${L.feats.length===1?"":"s"}? This can't be undone.`,()=>{ML.layers=ML.layers.filter(x=>x!==L);mlSave();mlSync();mlShow("Layer deleted.")})});
+  const ex=document.getElementById("mlExpAll");ex.onclick=e=>{e.stopPropagation();if(!ML.layers.length)return noteFlash(document.getElementById("mlMsg"),"No layers to export yet.");
+    noteMenu(ex,[["GeoJSON (.geojson)","Every layer in one file, for this map, QGIS and most tools",()=>mlExport("geojson",ML.layers)],["KML (.kml)","Every layer in one file, opens in Google Earth",()=>mlExport("kml",ML.layers)]])};
+  const fi=document.getElementById("mlFile");document.getElementById("mlImp").onclick=()=>fi.click();fi.onchange=()=>{if(fi.files[0])mlImport(fi.files[0]);fi.value=""}}
+function mlLayerCard(lid,msg,fresh){mlStop();nCloseMenu();const L=mlL(lid);if(!L)return mlShow();
+  const opts=[["","Its own switch (My layers ▾)"],...GROUPS.map(g=>[g[0],"With "+g[1]])];
+  openPanel(L.name,`${L.feats.length} drawing${L.feats.length===1?"":"s"} · ${L.with?"shows with "+esc(mlWith(L.with)):"own switch"}`,
+    `<input id="mlName" class="ttf ntitle" maxlength="40" value="${esc(L.name)}" placeholder="Layer name" aria-label="Layer name">
+    <div class="nctl">Colour</div><div class="mlsw">${ML_COLS.map(c=>`<button data-col="${c}" class="${c===L.colour?"on":""}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join("")}</div>
+    <div class="nctl">Show it</div><select id="mlWith" class="ttf">${opts.map(([v,t])=>`<option value="${v}"${v===(L.with||"")?" selected":""}>${esc(t)}</option>`).join("")}</select>
+    <label class="mlon"><input type="checkbox" id="mlOn"${L.on!==false?" checked":""}> Show this layer</label>
+    <div class="nctl">Draw</div><div class="mldraw"><button class="btn" data-dr="Polygon">Area</button><button class="btn" data-dr="Polygon" data-free>Freehand area</button><button class="btn" data-dr="LineString">Line</button><button class="btn" data-dr="LineString" data-free>Freehand line</button><button class="btn" data-dr="Point">Point</button></div>
+    <div id="mlDrawBar" class="mlbar" hidden></div><div id="mlMsg" class="nmsg${msg?" show":""}">${esc(msg||"")}</div>
+    <div class="nctl">Drawings</div><div id="mlFeats">${L.feats.length?L.feats.map(F=>`<div class="nrw"><a href="#" class="nrow" data-f="${esc(F.id)}"><b>${esc(F.name||ML_KIND[F.type])}</b><span>${ML_KIND[F.type]}${F.note?" · "+esc(F.note):""}</span></a><button class="nbin" data-fbin="${esc(F.id)}" title="Delete" aria-label="Delete ${esc(F.name||"")}">${mlBin}</button></div>`).join(""):`<div class="sub">Nothing drawn yet. Pick Area, Line or Point above, then draw on the map.</div>`}</div>
+    <div class="nbar" id="mlBar"><button class="btn" id="mlExp1" aria-haspopup="true">Export ▾</button><button class="btn" id="mlZoom">Zoom to layer</button><button class="btn ndel" id="mlDel">Delete layer</button></div>`,{view:"mlv"});
+  setBack({kind:"ml"});
+  const nm=document.getElementById("mlName");nm.oninput=()=>{L.name=nm.value.trim()||"Untitled layer";pT.textContent=L.name;mlSave();mlChipRender()};nm.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();nm.blur()}};if(fresh){nm.focus();nm.select()}
+  pB.querySelectorAll("[data-col]").forEach(b=>b.onclick=()=>{L.colour=b.dataset.col;mlSave();mlSync();pB.querySelectorAll("[data-col]").forEach(x=>x.classList.toggle("on",x===b))});
+  const w=document.getElementById("mlWith");w.onchange=()=>{L.with=w.value;mlSave();mlSync();pS.innerHTML=`${L.feats.length} drawing${L.feats.length===1?"":"s"} · ${L.with?"shows with "+esc(mlWith(L.with)):"own switch"}`;
+    if(L.with&&chipState[L.with]==="off")noteFlash(document.getElementById("mlMsg"),`${mlWith(L.with)} is switched off at the moment, so this layer is hidden until it's on.`)};
+  const on=document.getElementById("mlOn");on.onchange=()=>{L.on=on.checked;mlSave();mlSync()};
+  pB.querySelectorAll("[data-dr]").forEach(b=>b.onclick=()=>{if(L.with&&chipState[L.with]==="off"){chipState[L.with]="on";setGroup(L.with,true);renderChip(L.with);renderAll();saveChips()}mlStart(L.id,b.dataset.dr,b.hasAttribute("data-free"))});
+  pB.querySelectorAll("[data-f]").forEach(a=>a.onclick=e=>{e.preventDefault();mlFeatCard(L.id,a.dataset.f)});
+  pB.querySelectorAll("[data-fbin]").forEach(b=>b.onclick=()=>{const row=b.parentElement,F=L.feats.find(x=>x.id===b.dataset.fbin);noteConfirm(row,row,`Delete “${F.name||ML_KIND[F.type]}”?`,()=>{L.feats=L.feats.filter(x=>x!==F);mlSave();mlSync();mlLayerCard(L.id,"Deleted.")})});
+  const ex=document.getElementById("mlExp1");ex.onclick=e=>{e.stopPropagation();if(!L.feats.length)return noteFlash(document.getElementById("mlMsg"),"Nothing drawn on this layer yet.");
+    noteMenu(ex,[["GeoJSON (.geojson)","This layer, for this map, QGIS and most tools",()=>mlExport("geojson",[L])],["KML (.kml)","This layer, opens in Google Earth",()=>mlExport("kml",[L])]])};
+  document.getElementById("mlZoom").onclick=()=>mlFit(L.feats);
+  document.getElementById("mlDel").onclick=()=>{const bar=document.getElementById("mlBar");noteConfirm(bar,bar,`Delete this layer and its ${L.feats.length} drawing${L.feats.length===1?"":"s"}? This can't be undone.`,()=>{ML.layers=ML.layers.filter(x=>x!==L);mlSave();mlSync();mlShow("Layer deleted.")})}}
+function mlFeatCard(lid,fid,fresh){mlStop();const L=mlL(lid),F=L&&L.feats.find(x=>x.id===fid);if(!F)return mlShow();
+  openPanel(F.name||ML_KIND[F.type],`${ML_KIND[F.type]} on ${esc(L.name)}`,
+    `<input id="mlFName" class="ttf ntitle" maxlength="40" value="${esc(F.name||"")}" placeholder="Name" aria-label="Name">
+    <textarea id="mlFNote" class="ntext mlnote" placeholder="Note (optional)">${esc(F.note||"")}</textarea>
+    <div id="mlDrawBar" class="mlbar" hidden></div><div id="mlMsg" class="nmsg"></div>
+    <div class="nctl">Layer</div><select id="mlMove" class="ttf">${ML.layers.map(x=>`<option value="${esc(x.id)}"${x===L?" selected":""}>${esc(x.name)}</option>`).join("")}</select>
+    <div class="nbar" id="mlBar"><button class="btn" id="mlShape">${F.type==="Point"?"Move point":"Edit corners"}</button><button class="btn" id="mlFZoom">Zoom to</button><button class="btn ndel" id="mlFDel">Delete</button></div>
+    <div class="odnote">Saved as you type, on this device only.</div>`,{view:"mlv"});
+  setBack({kind:"mll",id:L.id});
+  const nm=document.getElementById("mlFName"),nt=document.getElementById("mlFNote");
+  nm.oninput=()=>{F.name=nm.value.trim();pT.textContent=F.name||ML_KIND[F.type];mlSave();mlSync()};nt.oninput=()=>{F.note=nt.value;mlSave()};
+  nm.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();nt.focus()}};if(fresh){nm.focus();nm.select()}
+  document.getElementById("mlMove").onchange=e=>{const T=mlL(e.target.value);if(!T||T===L)return;L.feats=L.feats.filter(x=>x!==F);T.feats.push(F);mlSave();mlSync();mlFeatCard(T.id,F.id)};
+  document.getElementById("mlShape").onclick=()=>{mlEditStart(L.id,F.id);mlEditBar();mlFit([F])};
+  document.getElementById("mlFZoom").onclick=()=>mlFit([F]);
+  document.getElementById("mlFDel").onclick=()=>{const bar=document.getElementById("mlBar");noteConfirm(bar,bar,"Delete this drawing? This can't be undone.",()=>{L.feats=L.feats.filter(x=>x!==F);mlSave();mlSync();mlLayerCard(L.id,"Deleted.")})};
+  if(!fresh)mlFit([F],true)}
+function mlFit(feats,soft){const p=[];feats.forEach(F=>{const c=F.type==="Point"?[F.c]:F.type==="LineString"?F.c:F.c[0];p.push(...c)});if(!p.length)return;
+  const b=[[Math.min(...p.map(c=>c[0])),Math.min(...p.map(c=>c[1]))],[Math.max(...p.map(c=>c[0])),Math.max(...p.map(c=>c[1]))]];
+  if(soft&&map.getBounds().contains(b[0])&&map.getBounds().contains(b[1]))return;map.fitBounds(b,{padding:80,maxZoom:16,duration:600})}
+// --- export and import (GeoJSON and KML)
+function mlExport(kind,layers){const day=new Date().toLocaleDateString("en-CA",{timeZone:"Australia/Brisbane"});const stem=layers.length===1?fileSafe(layers[0].name):`seq-map-layers-${day}`;
+  if(kind==="geojson")return saveFile(stem+".geojson","application/geo+json",JSON.stringify({type:"FeatureCollection",name:layers.length===1?layers[0].name:"SEQ map layers",
+    seqmap:{version:1,exported:new Date().toISOString(),layers:layers.map(L=>({name:L.name,colour:L.colour,with:L.with||""}))},
+    features:layers.flatMap(L=>L.feats.map(F=>({type:"Feature",properties:{name:F.name||"",note:F.note||"",layer:L.name,colour:L.colour},geometry:{type:F.type,coordinates:F.c}})))},null,1));
+  const x=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const kc=h=>"ff"+h.slice(5,7)+h.slice(3,5)+h.slice(1,3),cs=a=>a.map(c=>c[0]+","+c[1]).join(" ");
+  const geom=F=>F.type==="Point"?`<Point><coordinates>${F.c[0]},${F.c[1]}</coordinates></Point>`:F.type==="LineString"?`<LineString><tessellate>1</tessellate><coordinates>${cs(F.c)}</coordinates></LineString>`
+    :`<Polygon><outerBoundaryIs><LinearRing><coordinates>${cs(F.c[0])}</coordinates></LinearRing></outerBoundaryIs>${F.c.slice(1).map(r=>`<innerBoundaryIs><LinearRing><coordinates>${cs(r)}</coordinates></LinearRing></innerBoundaryIs>`).join("")}</Polygon>`;
+  saveFile(stem+".kml","application/vnd.google-earth.kml+xml",`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${x(layers.length===1?layers[0].name:"SEQ map layers")}</name>`+
+    layers.map((L,i)=>`<Style id="s${i}"><LineStyle><color>${kc(L.colour)}</color><width>3</width></LineStyle><PolyStyle><color>${"55"+kc(L.colour).slice(2)}</color></PolyStyle><IconStyle><color>${kc(L.colour)}</color></IconStyle></Style>`).join("")+
+    layers.map((L,i)=>`<Folder><name>${x(L.name)}</name>${L.feats.map(F=>`<Placemark><name>${x(F.name)}</name>${F.note?`<description>${x(F.note)}</description>`:""}<styleUrl>#s${i}</styleUrl>${geom(F)}</Placemark>`).join("")}</Folder>`).join("")+`</Document></kml>`)}
+function mlCoordsOk(c,d){if(d===0)return Array.isArray(c)&&c.length>=2&&isFinite(c[0])&&isFinite(c[1])&&Math.abs(c[0])<=180&&Math.abs(c[1])<=90;return Array.isArray(c)&&c.length>0&&c.every(x=>mlCoordsOk(x,d-1))}
+function mlGeomParts(g,out){if(!g)return;const t=g.type,c=g.coordinates;const r=v=>Array.isArray(v[0])?v.map(r):[mlR6(+v[0]),mlR6(+v[1])];
+  if(t==="Point"&&mlCoordsOk(c,0))out.push({type:t,c:r(c)});else if(t==="LineString"&&mlCoordsOk(c,1)&&c.length>1)out.push({type:t,c:r(c)});else if(t==="Polygon"&&mlCoordsOk(c,2)&&c[0].length>3)out.push({type:t,c:r(c)});
+  else if(t==="MultiPoint")(c||[]).forEach(x=>mlGeomParts({type:"Point",coordinates:x},out));else if(t==="MultiLineString")(c||[]).forEach(x=>mlGeomParts({type:"LineString",coordinates:x},out));
+  else if(t==="MultiPolygon")(c||[]).forEach(x=>mlGeomParts({type:"Polygon",coordinates:x},out));else if(t==="GeometryCollection")(g.geometries||[]).forEach(x=>mlGeomParts(x,out))}
+async function mlImport(file){let txt="";try{txt=await file.text()}catch(e){return mlShow("Couldn't read that file.")}
+  const stem=file.name.replace(/\.[^.]+$/,"").trim()||"Imported layer",groups=new Map(),meta={};const add=(ln,parts,name,note)=>{ln=(ln||stem).slice(0,40);if(!groups.has(ln))groups.set(ln,[]);parts.forEach(p=>groups.get(ln).push({id:mlId(),...p,name:String(name||"").slice(0,40),note:String(note||"").slice(0,500)}))};
+  if(/^\s*</.test(txt)){const d=new DOMParser().parseFromString(txt,"application/xml");if(d.querySelector("parsererror")||!d.querySelector("Placemark"))return mlShow("That file isn't a KML file with drawings in it.");
+    const cs=s=>(s||"").trim().split(/\s+/).map(t=>t.split(",").map(Number)).filter(v=>v.length>=2&&isFinite(v[0])&&isFinite(v[1])).map(v=>[mlR6(v[0]),mlR6(v[1])]);
+    const docName=(d.querySelector("Document > name")||{}).textContent;
+    d.querySelectorAll("Placemark").forEach(pm=>{const parts=[];const kid=(el,n)=>[...el.children].find(c=>c.localName===n);
+      pm.querySelectorAll("Point").forEach(g=>{const c=cs((g.querySelector("coordinates")||{}).textContent);if(c.length)parts.push({type:"Point",c:c[0]})});
+      pm.querySelectorAll("LineString").forEach(g=>{const c=cs((g.querySelector("coordinates")||{}).textContent);if(c.length>1)parts.push({type:"LineString",c})});
+      pm.querySelectorAll("Polygon").forEach(g=>{const o=cs((g.querySelector("outerBoundaryIs coordinates")||{}).textContent);if(o.length>3)parts.push({type:"Polygon",c:[o,...[...g.querySelectorAll("innerBoundaryIs coordinates")].map(x=>cs(x.textContent)).filter(r=>r.length>3)]})});
+      const f=pm.closest("Folder"),fn=f&&kid(f,"name");add(fn?fn.textContent.trim():docName&&docName.trim(),parts,(kid(pm,"name")||{}).textContent,(kid(pm,"description")||{}).textContent)})}
+  else{let d;try{d=JSON.parse(txt)}catch(e){return mlShow("That file isn't a GeoJSON or KML file.")}
+    (d&&d.seqmap&&Array.isArray(d.seqmap.layers)?d.seqmap.layers:[]).forEach(l=>{if(l&&l.name)meta[String(l.name).slice(0,40)]=l});
+    const feats=d&&d.type==="FeatureCollection"?d.features||[]:d&&d.type==="Feature"?[d]:d&&d.type?[{type:"Feature",geometry:d,properties:{}}]:[];
+    const one=d&&d.name&&typeof d.name==="string"?d.name:null;
+    feats.forEach(f=>{if(!f)return;const p=f.properties||{},parts=[];mlGeomParts(f.geometry,parts);add(p.layer||one,parts,p.name||p.Name||p.title||p.NAME,p.note||p.description||p.Description)})}
+  const total=[...groups.values()].reduce((s,a)=>s+a.length,0);if(!total)return mlShow("No areas, lines or points found in that file.");if(total>5000)return mlShow(`That file has ${total} drawings; up to 5,000 can be imported at once.`);
+  const names=[];groups.forEach((feats,ln)=>{let nm=ln,k=2;while(ML.layers.some(l=>l.name===nm))nm=`${ln} (${k++})`;const L=mlNew(nm),m=meta[ln];if(m&&/^#[0-9a-f]{6}$/i.test(m.colour||""))L.colour=m.colour.toLowerCase();
+    if(m&&GROUPS.some(g=>g[0]===m.with))L.with=m.with;let n=0;feats.forEach(F=>{if(!F.name)F.name=`${ML_KIND[F.type]} ${++n}`});L.feats=feats;names.push(nm)});
+  if(!mlSave()){ML=mlLoad();return mlShow("Couldn't save: this browser's storage is full or blocked.")}
+  mlSync();const all=ML.layers.filter(l=>names.includes(l.name)).flatMap(l=>l.feats);mlFit(all);
+  mlShow(`Imported ${total} drawing${total===1?"":"s"} into ${names.length===1?"“"+names[0]+"”":names.length+" new layers"}.`)}
+// copy an on-demand area (or anything else drawn by the map) into one of your layers, to edit your own version
+function mlCopyIn(name,rings){const L=mlNew(name.slice(0,40));L.feats=rings.filter(r=>r&&r.length>3).map((r,i)=>({id:mlId(),type:"Polygon",c:[r[0][0]===r[r.length-1][0]&&r[0][1]===r[r.length-1][1]?r:[...r,r[0]]],name:rings.length>1?`${name.slice(0,34)} ${i+1}`:name.slice(0,40),note:"Copied from the map"}));
+  if(!mlSave()){ML=mlLoad();return}mlSync();mlLayerCard(L.id,"Copied into a new layer of your own. Tap a drawing, then Edit corners to change it.")}
+document.getElementById("myLayersBtn").onclick=()=>mlShow();
 // ---------- measured travel times (data/measured: recorded in the weekday peaks by .github/workflows/measure.yml,
 // rolling last four weeks; AM 6:30-9:30, PM 3:30-6:30, weekdays, no public holidays)
 let MI=null,MIp=null;const MC={};let mBand=null;

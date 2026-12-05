@@ -627,3 +627,16 @@ html.see #panel,html.see .moremenu,html.see .alertbtn,html.see .roundbtn,html.se
 #info details.isec>summary{cursor:pointer;font-weight:700;padding:10px 0;font-size:14.5px}#info .isb>p{margin:6px 0 10px}#info .isb .warn{margin:4px 0 10px}
 #info details.isec.flash,#info .isb .flash{background:#f59e0b18}
 .rbch{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto}.rbcho{display:flex;gap:8px;align-items:flex-start;padding:7px 4px;border-top:1px solid var(--line);color:inherit;text-decoration:none}.rbcho:hover{background:var(--hover)}.rbcho .rbsq{margin-top:4px}.rbcho.now .rbsq{background:#ea580c}
+
+/* My layers */
+.mlbox{display:inline-block;width:14px;height:14px;border-radius:4px;border:2px solid var(--c);margin-right:8px;vertical-align:-2px;box-sizing:border-box}.mlbox.on{background:var(--c)}
+.mlmenu{min-width:240px;max-width:min(340px,92vw);max-height:70vh;overflow:auto}
+.mleye{flex:none;width:22px;height:22px;margin:0 8px 0 4px;border-radius:6px;border:2px solid var(--c);background:transparent;cursor:pointer;padding:0}.mleye.on{background:var(--c)}
+.mlsw{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}.mlsw button{width:28px;height:28px;border-radius:50%;background:var(--c);border:2px solid transparent;cursor:pointer;box-shadow:0 0 0 1px #0003}.mlsw button.on{border-color:var(--panel);box-shadow:0 0 0 2px var(--ink)}
+#mlWith{width:100%;box-sizing:border-box;margin-bottom:6px}
+.mlon{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0 4px}
+.mldraw{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.mlbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border-radius:10px;background:#fef3c7;color:#78350f;font-size:13.5px;margin:6px 0}.mlbar[hidden]{display:none}.mlbar span{flex:1 1 100%}
+body:not(.light) .mlbar{background:#f59e0b26;color:#fde68a}
+.btn.mlgo{background:#16a34a;color:#fff;border-color:#16a34a}
+.mlnote{min-height:70px}
