@@ -73,7 +73,21 @@ jobs:
         id: done
         run: |
           skip=no
-          if [ "${{ steps.band.outputs.band }}" != rebuild ]; then
+          # GitHub sometimes starts timed runs hours late; a run more than 45 minutes after its timetable slot stops
+          # here (the waiter or the Cloudflare check has started the real one), so it can't sit for hours and time out
+          if [ "${{ github.event_name }}" = schedule ]; then
+            case "${{ github.event.schedule }}" in "43 19 * * *") slot="19:43";; "43 4 * * *") slot="04:43";; *) slot="";; esac
+            if [ -n "$slot" ]; then
+              late=$(( ( $(date -u +%s) - $(date -u -d "today $slot" +%s) + 86400 ) % 86400 / 60 ))
+              if [ $late -gt 45 ] && [ $late -lt 1200 ]; then skip=yes; echo "timed run started $late min late; the window is handled by the waiter"; fi
+            fi
+          fi
+          # another recording of the same window still running (it saves its file at the end)? leave it to that one
+          if [ $skip = no ] && [ "${{ steps.band.outputs.band }}" != rebuild ]; then
+            busy=$(gh api "repos/$REPO/actions/workflows/measure.yml/runs?per_page=10" --jq "[.workflow_runs[] | select(.status==\"in_progress\" and .id != ${{ github.run_id }} and .id < ${{ github.run_id }})] | length")
+            if [ "$busy" != 0 ]; then skip=yes; echo "another recording is already running"; fi
+          fi
+          if [ $skip = no ] && [ "${{ steps.band.outputs.band }}" != rebuild ]; then
             have=$(gh release view measured-raw -R "$REPO" --json assets --jq '.assets[].name')
             if grep -qxF "peak-${{ steps.band.outputs.day }}-${{ steps.band.outputs.band }}.csv.gz" <<< "$have"; then skip=yes; echo "already recorded, nothing to do"; fi
           fi
