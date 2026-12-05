@@ -74,6 +74,13 @@ if missing:
     with open(os.path.join(REPO, "zone_check.txt"), "a") as f:
         f.write("\n### BAU stations\n\n" + "\n".join(f"- \"{m}\" in tools/bau.json doesn't match a station name in Translink's data." + (" Did you mean " + " or ".join(f'"{x}"' for x in sug(m)) + "?" if sug(m) else " Check the spelling against the station card on the map.") for m in missing) + "\n")
     print("BAU names not found:", missing)
+# ---------- every other train, busway and bus station (from data/network.json), drawn the same way as the BAU
+# stations. BAU stations go first, so where two stations share an outline the BAU one keeps it.
+try:
+    _NET0 = json.load(open(os.path.join(REPO, "data", "network.json")))["data"]["stops"]
+except Exception:
+    _NET0 = {}
+ALL = sorted(k for k, s in _NET0.items() if s[3] in ("train", "busway", "busstn") and k in stops and k not in BAU and k not in EXTRA)
 def plabel(name, code):
     m = re.search(r",\s*platform\s+(\w+)\s*$", name, re.I)
     if m: return m.group(1)
@@ -90,7 +97,7 @@ def plabel(name, code):
 def overture_platforms():
     cache_p = os.path.join(REPO, "tools", "platform_shapes.json")
     cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
-    ids = BAU + EXTRA
+    ids = BAU + EXTRA + ALL
     pts_ = [(float(stops[i]["stop_lon"]), float(stops[i]["stop_lat"])) for i in ids if i in stops]
     bb = (min(p[0] for p in pts_) - 0.01, min(p[1] for p in pts_) - 0.01, max(p[0] for p in pts_) + 0.01, max(p[1] for p in pts_) + 0.01)
     try:
@@ -142,7 +149,7 @@ OV_NAMED = [(re.sub(r"\s+", " ", p["n"].lower()).strip(), Polygon(p["c"]).buffer
 
 out = []
 CLAIMED = []
-for sid in BAU + EXTRA:
+for sid in BAU + EXTRA + ALL:
     st = stops.get(sid)
     if not st: print("missing", sid); continue
     lo0, la0 = float(st["stop_lon"]), float(st["stop_lat"])
@@ -194,6 +201,7 @@ for sid in BAU + EXTRA:
             used.append(g); keep.append([[round(a, 6), round(b, 6)] for a, b in g.exterior.coords])
     if sid not in EXTRA:
         for g in unnamed:
+            if sid in ALL and any(g.intersects(c) for c in CLAIMED): continue   # already drawn for a station before it
             if any(g.distance(Point(p["ll"])) * 111000 < MATCH for p in pts):
                 take(g)
     base_set = list(used)
@@ -223,8 +231,8 @@ for sid in BAU + EXTRA:
     for p in pts:
         p.pop("sn", None); p.pop("got", None)
     out.append({"id": sid, "name": st["stop_name"], "areas": keep, "pts": sorted(pts, key=lambda p: (int(re.match(r"\d*", p["n"]).group() or 999), p["n"]))})
-    if area is not None: print("  nearest area to each number (m):", [round(min(g.distance(Point(p["ll"])) for g in getattr(area,"geoms",[area]))*111000) for p in pts])
-    print(st["stop_name"], "areas", len(keep), "numbers", [p["n"] for p in pts])
+    if area is not None and sid not in ALL: print("  nearest area to each number (m):", [round(min(g.distance(Point(p["ll"])) for g in getattr(area,"geoms",[area]))*111000) for p in pts])
+    if sid not in ALL or not pts: print(st["stop_name"], "areas", len(keep), "numbers", [p["n"] for p in pts])
 # menu labels: what kinds of service stop there ("Train and G:link station")
 MODE = {"train": "Train", "busway": "Busway", "busstn": "Bus", "tram": "G:link", "ferry": "Ferry"}
 try:
