@@ -20,6 +20,8 @@ CFG = json.load(open(os.path.join(REPO, "tools", "ondemand.json")))
 _AUTO = os.path.join(REPO, "tools", "ondemand_auto.json")
 if os.path.exists(_AUTO):   # services added automatically by tools/discover_ondemand.py
     CFG["areas"] = CFG["areas"] + json.load(open(_AUTO)).get("areas", [])
+_SYNC = os.path.join(REPO, "tools", "ondemand_sync.json")   # notes from tools/sync_ondemand.py (hours / key locations)
+SYNC_NOTES = json.load(open(_SYNC)).get("notes", {}) if os.path.exists(_SYNC) else {}
 OUT = os.path.join(REPO, "data", "ondemand.json")
 BASE = "https://translink.com.au"
 problems = []
@@ -318,6 +320,7 @@ try:
                     d_ = datetime.date.fromisoformat(m.get("pending_since", datetime.date.today().isoformat()))
                     notes.append(f"Translink updated the map for {g['name']} around {d_.day} {d_:%B %Y}, but {m.get('pending_why', 'it could not be traced confidently')}. "
                                  f"The area shown is from Translink's previous map, so check Translink's page for the latest.")
+            notes += SYNC_NOTES.get(a["id"], [])
             if notes:
                 out["notes"] = notes
             if a.get("auto"):
@@ -363,6 +366,12 @@ try:
             a_dests = [{"n": n, "ll": c} for n, c in pts]
         out = {k: a[k] for k in ("id", "name", "page", "how")}
         out["groups"] = groups
+        if a.get("hours"):          # read from Translink's page each week by tools/sync_ondemand.py
+            out["hours"] = a["hours"]
+        if SYNC_NOTES.get(a["id"]):
+            out["notes"] = SYNC_NOTES[a["id"]]
+        if a.get("starts"):
+            out["starts"] = a["starts"]
         if a.get("auto"):
             out["auto"] = True
         if not a.get("destinations_page"):
@@ -406,10 +415,14 @@ if PLACES:
         print("place search:", l)
 
 top_notes = []
+# services Translink runs in SEQ that aren't drawn because there's no map of their area (e.g. Tamborine Mountain);
+# shown as a sentence on the On demand overview, so it stays right when one is drawn or a new one appears
+_nm = lambda p: re.sub(r"^Mt (\w+)$", r"\1 Mountain", p.rstrip("/").rsplit("/", 1)[-1].replace("-", " ").title())   # mt-tamborine -> Tamborine Mountain
+undrawn = [{"page": BASE + p, "name": _nm(p), "why": why} for p, why in CFG.get("not_drawn", {}).items() if "outside seq" not in why.lower()]
 if os.path.exists(_AUTO):
     for path, why in json.load(open(_AUTO)).get("failed", {}).items():
         top_notes.append(f"Translink lists an on-demand service that isn't drawn here yet ({BASE + path}): {why}.")
 
 if areas is not None:
-    json.dump({"updated": datetime.date.today().isoformat(), "areas": areas, "notes": top_notes}, open(OUT, "w"), separators=(",", ":"))
+    json.dump({"updated": datetime.date.today().isoformat(), "areas": areas, "notes": top_notes, "undrawn": undrawn}, open(OUT, "w"), separators=(",", ":"))
     print("wrote", OUT, os.path.getsize(OUT), "bytes")

@@ -174,6 +174,25 @@ def main():
                 and p not in ("/travel-with-us/on-demand", "/travel-with-us/on-demand/terms-and-conditions") and p not in known and p not in new:
             new.append(p)
     changed = False
+    # services that couldn't be drawn before are tried again every week, quietly: if Translink has since published
+    # a map, they're added; otherwise nothing new is reported. Ones outside SEQ are never tried.
+    hub_paths = {urllib.parse.urlparse(urllib.parse.urljoin(BASE, html.unescape(u))).path.rstrip("/") for u in re.findall(r'href="([^"]+)"', hub)}
+    retry = [p for p in AUTO.get("failed", {}) if p in hub_paths] + \
+            [p for p, why in CFG.get("not_drawn", {}).items() if "outside seq" not in why.lower() and p in hub_paths]
+    for p in retry:
+        try:
+            a, how = try_page(p, gtfs, True)
+        except Exception:
+            a = None
+        if a:
+            AUTO["areas"].append(a); changed = True
+            AUTO.get("failed", {}).pop(p, None)
+            if p in CFG.get("not_drawn", {}):
+                CFG["not_drawn"].pop(p); json.dump(CFG, open(CFGP, "w"), indent=1, ensure_ascii=False)
+            notes.append(f"**Added automatically:** {a['name']} ({BASE + p}), which couldn't be drawn before, from its {how}.")
+    for p in list(AUTO.get("failed", {})):     # Translink took the page down: stop listing it as not drawn
+        if p not in hub_paths:
+            AUTO["failed"].pop(p); changed = True
     for p in new:
         try:
             a, how = try_page(p, gtfs, True)
@@ -186,7 +205,7 @@ def main():
         else:
             AUTO.setdefault("failed", {})[p] = how; changed = True
             notes.append(f"**New on-demand service not drawn:** {BASE + p} ({how}). It needs adding by hand. "
-                         f"It won't be reported again; remove it from \"failed\" in tools/ondemand_auto.json to retry.")
+                         f"It's tried again every week and added as soon as Translink publishes a usable map.")
     if changed:
         json.dump(AUTO, open(AUTOP, "w"), indent=1, ensure_ascii=False)
         json.dump(T.TRACED, open(T.TPATH, "w"), indent=0)

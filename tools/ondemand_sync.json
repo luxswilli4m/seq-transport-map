@@ -1,0 +1,71 @@
+{
+ "_help": "What tools/sync_ondemand.py last read from each on-demand page (hours and key locations), so it can tell when Translink changes them. 'notes' are shown on the On demand cards.",
+ "pages": {
+  "gc": {
+   "read": "2026-12-05",
+   "groups": {},
+   "hours": "Weekdays 5:30am to 9pm; Weekends and public holidays 8am to 5pm"
+  },
+  "logan": {
+   "read": "2026-12-05",
+   "groups": {},
+   "hours": "Daily; Earliest drop-off is 6:15am; Latest drop-off is by 10pm"
+  },
+  "ipswich": {
+   "read": "2026-12-05",
+   "groups": {
+    "Roam zone C: parts of Goodna and Bellbird Park": {
+     "hours": "Monday to Friday 6am to 7pm; Saturday 7am to 5:30pm",
+     "keys": [
+      "Goodna station",
+      "Redbank Plains Shopping Centre",
+      "Redbank Plaza",
+      "Goodna Marketplace",
+      "Club Parkview"
+     ]
+    },
+    "Roam zone D: parts of Barellan Point, Karalee and Chuwar": {
+     "hours": "Monday to Friday 6am to 9am and 4pm to 6:30pm",
+     "keys": [
+      "Ipswich station",
+      "Riverlink Shopping Centre"
+     ]
+    }
+   }
+  },
+  "bribie": {
+   "read": "2026-12-05",
+   "groups": {
+    "Bribie Island roam zone": {
+     "hours": "Monday to Friday 4:30am to 10pm; Saturdays 7am to 10pm; Sundays and public holidays 7am to 7pm",
+     "keys": [
+      "Bribie Island Central",
+      "Bribie Island Community Arts Centre",
+      "Bongaree Jetty",
+      "Bongaree Plaza",
+      "Bellara shops",
+      "Banksia Beach shops",
+      "Bribie Island RSL Club",
+      "Bribie Island Satellite Health Centre",
+      "Bribie Island Sports Complex",
+      "Woorim Beach"
+     ]
+    }
+   }
+  },
+  "yarrabilba": {
+   "read": "2026-12-05",
+   "groups": {
+    "Yarrabilba roam zone": {
+     "hours": "Monday to Friday 5am to 10pm; Saturdays 6am to 10pm; Sundays and public holidays 7am to 9pm",
+     "keys": [
+      "The Buzz (Yarrabilba Community Centre)",
+      "Yarrabilba Drive Shopping Precinct",
+      "Dixon Circuit Retail Precinct"
+     ]
+    }
+   }
+  }
+ },
+ "notes": {}
+}

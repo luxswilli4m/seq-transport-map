@@ -10,7 +10,8 @@
     "SmallPacificPinesZone_AH": "Roam zone A: Pacific Pines and parts of Oxenford, Maudsland and Gaven",
     "NerangZone_AH": "Roam zone B: Nerang, Highland Park and parts of Worongary"
    },
-   "how": "Pre-booked shared service. It picks you up close to home inside the roam zone and takes you to a key location, and back again."
+   "how": "Pre-booked shared service. It picks you up close to home inside the roam zone and takes you to a key location, and back again.",
+   "hours": "Weekdays 5:30am to 9pm; Weekends and public holidays 8am to 5pm"
   },
   {
    "id": "logan",
@@ -18,7 +19,8 @@
    "page": "https://translink.com.au/travel-with-us/on-demand/logan",
    "map_page": "/travel-with-us/on-demand/logan/trial-sites",
    "destinations_page": "/travel-with-us/on-demand/logan/trial-sites/destinations",
-   "how": "Pre-booked shared service. It picks you up near home in these suburbs and drops you at one of the destinations below. For the trip home, you're picked up at the destination. Book at least two hours ahead."
+   "how": "Pre-booked shared service. It picks you up near home in these suburbs and drops you at one of the destinations below. For the trip home, you're picked up at the destination. Book at least two hours ahead.",
+   "hours": "Daily; Earliest drop-off is 6:15am; Latest drop-off is by 10pm"
   },
   {
    "id": "ipswich",
@@ -135,6 +137,6 @@
  "not_drawn": {
   "/travel-with-us/on-demand/toowoomba": "outside SEQ",
   "/travel-with-us/on-demand/hervey-bay": "outside SEQ",
-  "/travel-with-us/on-demand/mt-tamborine": "no published service-area map (runs to Helensvale and Beenleigh stations)"
+  "/travel-with-us/on-demand/mt-tamborine": "Translink doesn't publish a map of its area; it runs to Helensvale and Beenleigh stations"
  }
 }
