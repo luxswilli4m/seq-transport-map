@@ -1,0 +1,73 @@
+name: BAU platforms
+
+# Runs straight away whenever tools/bau.json changes (and on demand from the Actions tab), so a station added to
+# the BAU list gets its platform areas, numbers and BAU menu entry within a few minutes instead of waiting for the
+# weekly "Refresh Translink data" run. A name that doesn't match Translink's data opens an issue with suggestions.
+on:
+  push:
+    branches: [main]
+    paths: [tools/bau.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: platforms
+  cancel-in-progress: false
+
+jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: pip install shapely pmtiles mapbox-vector-tile pyarrow requests
+
+      - name: Download Translink SEQ GTFS
+        run: |
+          curl -fsSL --retry 3 -o gtfs.zip https://gtfsrt.api.translink.com.au/GTFS/SEQ_GTFS.zip
+          unzip -q gtfs.zip -d gtfs
+
+      - name: Rebuild BAU platform areas
+        run: python tools/build_platforms.py gtfs .
+
+      - name: Raise an issue for names that didn't match
+        if: hashFiles('zone_check.txt') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "BAU list $(date +%d-%m-%Y): some station names didn't match" --body-file zone_check.txt
+          rm zone_check.txt
+
+      - name: Commit if anything changed
+        id: commit
+        run: |
+          rm -rf gtfs gtfs.zip
+          if git diff --quiet -- data/platforms.json tools/platform_shapes.json; then
+            echo "changed=no" >> "$GITHUB_OUTPUT"; echo "No changes."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            python tools/stamp.py
+            git add data/platforms.json tools/platform_shapes.json index.html
+            git commit -m "BAU platforms: rebuilt after the BAU list changed"
+            git pull --rebase && git push
+            echo "changed=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: platforms
+    if: needs.platforms.outputs.changed == 'yes'
+    uses: ./.github/workflows/pages.yml

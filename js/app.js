@@ -963,7 +963,9 @@ map.on("click",e=>{if(!pjOn)return;const box=[[e.point.x-7,e.point.y-7],[e.point
 (()=>{const w=document.getElementById("bauWrap"),b=document.getElementById("bauBtn");if(!w)return;
   const set=o=>{w.classList.toggle("open",o);b.setAttribute("aria-expanded",o)};
   b.onclick=e=>{e.stopPropagation();document.getElementById("moreWrap").classList.remove("open");set(!w.classList.contains("open"))};
-  const wire=()=>w.querySelectorAll("[data-bau]").forEach(x=>x.onclick=()=>{set(false);const id=x.dataset.bau;if(!ST[id])return;webCam=null;openStop(id,true)});wire();
+  const wire=()=>w.querySelectorAll("[data-bau]").forEach(x=>x.onclick=()=>{set(false);const id=x.dataset.bau;if(!ST[id])return;webCam=null;openStop(id,true);
+    // land close enough for the platform areas and numbers (they appear from zoom 15.5 and 16); a plain station tap stops at 15
+    const s=ST[id];map.flyTo({center:[s[2],s[1]],zoom:Math.max(map.getZoom(),16.5),duration:600})});wire();
   // the list itself comes from tools/bau.json via data/platforms.json, so adding a station there updates this menu
   fetch(BASE+"data/platforms.json"+DV).then(r=>r.json()).then(P=>{if(!P.bau||!P.bau.length)return;
     w.querySelector(".moremenu").innerHTML=P.bau.map(m=>`<button data-bau="${esc(m.id)}" role="menuitem"><b>${esc(m.name)}</b><span>${esc(m.sub)}</span></button>`).join("");sortMenu(w.querySelector(".moremenu"));wire()}).catch(()=>{});

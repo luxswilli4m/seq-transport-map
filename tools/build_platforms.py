@@ -45,14 +45,34 @@ for nm in CFG_BAU:
     hit = [k for k, s in parents.items() if s["stop_name"].lower() == nm.lower()] or \
           [k for k, s in stops.items() if s["stop_name"].lower() == nm.lower()]
     if not hit:
+        # Loose match: the same core name, ignoring "station / bus station / busway station / interchange /
+        # ferry terminal" and "shopping centre" (e.g. "King George Square station" → "King George Square bus
+        # station", "Carindale bus station" → "Carindale Shopping Centre interchange"). If that finds several,
+        # prefer the one with the same kind of word (bus, busway, train, ferry) as the name in bau.json.
+        core = lambda n: re.sub(r"\s+shopping centre$", "", base_name(n))
+        hit = [k for k, s in parents.items() if core(s["stop_name"]) == core(nm)]
+        if len(hit) > 1:
+            kind = re.search(r"\b(busway|bus|train|ferry)\b", nm, re.I)
+            same = [k for k in hit if kind and re.search(r"\b" + kind.group(1) + r"\b", parents[k]["stop_name"], re.I)]
+            plain = [k for k in hit if not re.search(r"\b(busway|bus)\b", parents[k]["stop_name"], re.I)]
+            hit = same or plain or hit
+        kind = re.search(r"\b(ferry|train)\b", nm, re.I)      # a ferry or train name must not land on a bus station
+        if kind: hit = [k for k in hit if re.search(kind.group(1), parents[k]["stop_name"], re.I) or "ferry" not in kind.group(1).lower() and not re.search(r"\b(bus|busway|interchange)\b", parents[k]["stop_name"], re.I)]
+        if hit: print(f'BAU "{nm}" matched to "{parents[hit[0]]["stop_name"]}"')
+    if not hit:
         missing.append(nm); continue
     sid = hit[0]; BAU.append(sid)
     comp = [k for k, s in parents.items() if k != sid and base_name(s["stop_name"]) == base_name(stops[sid]["stop_name"]) and near_km(s, stops[sid]) <= 0.4]
     EXTRA += [k for k in comp if k not in EXTRA]
     MENU.append({"id": sid, "name": stops[sid]["stop_name"], "with": comp})
+def sug(m):
+    import difflib
+    pn = sorted({s["stop_name"] for s in parents.values()})
+    return difflib.get_close_matches(m, pn, 2, 0.6) or [n for n in pn if base_name(n) and base_name(n) in m.lower()][:2]
 if missing:
+    for m in missing: print(f'BAU "{m}" not found; closest: {sug(m)}')
     with open(os.path.join(REPO, "zone_check.txt"), "a") as f:
-        f.write("\n### BAU stations\n\n" + "\n".join(f"- \"{m}\" in tools/bau.json doesn't match a station name in Translink's data. Check the spelling against the station card on the map." for m in missing) + "\n")
+        f.write("\n### BAU stations\n\n" + "\n".join(f"- \"{m}\" in tools/bau.json doesn't match a station name in Translink's data." + (" Did you mean " + " or ".join(f'"{x}"' for x in sug(m)) + "?" if sug(m) else " Check the spelling against the station card on the map.") for m in missing) + "\n")
     print("BAU names not found:", missing)
 def plabel(name, code):
     m = re.search(r",\s*platform\s+(\w+)\s*$", name, re.I)
