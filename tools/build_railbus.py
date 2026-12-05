@@ -23,7 +23,9 @@ BNE = dt.timezone(dt.timedelta(hours=10))
 today = dt.datetime.now(BNE).date()
 
 r = rd("routes.txt", dtype=str)
-rb = r[(r.route_long_name.fillna("").str.strip().str.lower() == "rail replacement bus") & (r.route_type == "3")]
+# Translink has named these "Rail Replacement Bus" and, since December 2026, "Train Replacement Service"
+RBNAME = r"^(rail replacement bus|train replacement service|rail replacement service|train replacement bus)$"
+rb = r[r.route_long_name.fillna("").str.strip().str.lower().str.match(RBNAME) & (r.route_type == "3")]
 if rb.empty:
     print("No rail replacement buses in the feed.")
 t = rd("trips.txt", dtype=str)
@@ -152,7 +154,11 @@ for _, rr in rb.iterrows():
             if d < today - dt.timedelta(days=1): continue
             w = win[d]; w[0] = min(w[0], d0); w[1] = max(w[1], d1)
         for sid in g.stop_id: stops[sid] = 1
-        A, B = nearest_station(g.stop_id.iloc[0]), nearest_station(g.stop_id.iloc[-1])
+        # the first and last stops near a station (an express may start on a street a little away from one)
+        near = [x for x in (nearest_station(sid) for sid in g.stop_id) if x]
+        A = near[0] if near else None
+        # a loop (out and back, e.g. Fruitgrove to the city and back) runs to the station furthest from where it starts
+        B = (near[-1] if near[-1] != A else max(near, key=lambda z: km(SLL[z], SLL[A]))) if near else None
         if A and B and A != B: pairs[tuple(sorted((A, B)))] += 1
     if not win: continue
     # the route's main runs (odd one-off trips, e.g. a first bus from further out, don't widen the closure)
@@ -186,8 +192,12 @@ for i, a in enumerate(names):
         A, B = routes[a], routes[b]
         da, db = set(A["days"]), set(B["days"])
         # same closure: mostly the same days, and the same stretch of track or stations
-        if len(da & db) / len(da | db) >= 0.5 and (pedges(A) & pedges(B) or set(A["served"]) & set(B["served"])):
+        if len(da & db) / min(len(da), len(db)) >= 0.5 and (pedges(A) & pedges(B) or set(A["served"]) & set(B["served"])):
             parent[find(a)] = find(b)
+        # an express bus with no closed track of its own (e.g. Fruitgrove to the city) joins the closure it runs alongside
+        elif len(da & db) / min(len(da), len(db)) >= 0.5 and (not pedges(A) or not pedges(B)):
+            pa = {x for p in A["paths"] for x in p} | set(A["served"]); pb = {x for p in B["paths"] for x in p} | set(B["served"])
+            if pa & pb: parent[find(a)] = find(b)
 groups = defaultdict(list)
 for n in names: groups[find(n)].append(n)
 
@@ -201,7 +211,10 @@ for ns in groups.values():
             days[d][0] = min(days[d][0], w[0]); days[d][1] = max(days[d][1], w[1])
     served = {sid for x in rs for sid in x["served"]}
     segs = set()
+    # an express bus (stopping at under 40% of the stations it passes) runs alongside the closure but doesn't mark track closed
+    express = lambda x: x["paths"] and all(sum(1 for z in p if z in set(x["served"])) / len(p) < 0.4 for p in x["paths"])
     for x in rs:
+        if express(x) and len(rs) > 1: continue
         for p in x["paths"]:
             idx = [i for i, sid in enumerate(p) if sid in served]
             for i, j in zip(idx, idx[1:]):
@@ -213,6 +226,7 @@ for ns in groups.values():
     leaves = [x for x in on_track if deg[x] == 1]
     ends = defaultdict(int)
     for x in rs:
+        if express(x) and len(rs) > 1: continue
         for a, b in x["main"]: ends[a] += 1; ends[b] += 1
     # name: the station most buses run from, to the far ends of the closed track ("Roma Street ↔ Banoon & Cleveland")
     hub = max(leaves or ends, key=lambda z: (ends.get(z, 0), z)) if (leaves or ends) else None

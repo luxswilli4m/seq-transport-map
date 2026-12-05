@@ -626,3 +626,4 @@ html.see #panel,html.see .moremenu,html.see .alertbtn,html.see .roundbtn,html.se
 #info .isecs{margin:4px 0}#info details.isec{border:1px solid var(--line);border-radius:10px;margin:6px 0;padding:0 12px}
 #info details.isec>summary{cursor:pointer;font-weight:700;padding:10px 0;font-size:14.5px}#info .isb>p{margin:6px 0 10px}#info .isb .warn{margin:4px 0 10px}
 #info details.isec.flash,#info .isb .flash{background:#f59e0b18}
+.rbch{display:flex;flex-direction:column;gap:2px;max-height:50vh;overflow:auto}.rbcho{display:flex;gap:8px;align-items:flex-start;padding:7px 4px;border-top:1px solid var(--line);color:inherit;text-decoration:none}.rbcho:hover{background:var(--hover)}.rbcho .rbsq{margin-top:4px}.rbcho.now .rbsq{background:#ea580c}

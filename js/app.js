@@ -33,7 +33,7 @@ const TNAME=Object.fromEntries(TLINES.map(([t,n])=>[t,n])), TCOL={T1:"#2E9C69",T
 const lineOf={}, lineRoutes={};
 // colours as shown on Translink's network map legend (the feed's route colours are only used to tell the lines apart)
 // Brisbane Metro colours as on Translink's network map (the feed gives them the standard bus pink)
-const MDISP={M1:["#7EC241","#0b1a05"],M2:["#5DBEB6","#06201e"]};R.forEach(r=>{if(MDISP[r.n]){r.c=MDISP[r.n][0];r.tc=MDISP[r.n][1]}if(/^rail replacement bus$/i.test(r.l||"")){r.c="#ea580c";r.tc="#ffffff"}});   // rail replacement buses: orange everywhere, as in the Rail replacement buses view
+const MDISP={M1:["#7EC241","#0b1a05"],M2:["#5DBEB6","#06201e"]};R.forEach(r=>{if(MDISP[r.n]){r.c=MDISP[r.n][0];r.tc=MDISP[r.n][1]}if(/^(rail|train) replacement (bus|service)$/i.test(r.l||"")){r.c="#ea580c";r.tc="#ffffff"}});   // rail replacement buses: orange everywhere, as in the Rail replacement buses view
 const TDISP={T1:"#2E9C69",T2:"#6DC7E9",T3:"#A769AB",T4:"#4E85C5",T5:"#FFC628",T6:"#EF474F"};
 R.forEach((r,i)=>{if(r.t!=="train")return;const hit=TLINES.find(x=>("#"+x[2]).toLowerCase()===r.c.toLowerCase());const t=hit?hit[0]:"T1";lineOf[i]=[t];(lineRoutes[t]=lineRoutes[t]||[]).push(i);r.c=TDISP[t]});
 const TKW={T1:/Ipswich|Rosewood|Caboolture|Nambour|Gympie|Brisbane City|Roma Street/,T2:/Springfield|Redcliffe|Kippa|Brisbane City|Roma Street/,T3:/Doomben|Brisbane City|Roma Street/,T4:/Cleveland|Shorncliffe|Brisbane City|Roma Street/,T5:/Varsity|Airport|Gold Coast|Brisbane City|Roma Street/,T6:/Beenleigh|Ferny Grove|Brisbane City|Roma Street/};
@@ -537,7 +537,7 @@ function showRoute(i,fromStop,veh,hint){focusRoutes=new Set([i]);drawVehicles();
   const tl=r.t==="tram"?"G:link light rail":r.t==="ferry"?"Ferry":r.t==="train"?"Train":"Bus";
   let di0=0;const hk=hint&&r.d.length>1?dirByHead(i,hint,backState&&backState.id):-1;if(veh){const k=vehDir(i,veh,hint);if(k>=0)di0=k;if(hk>=0&&k!==hk){di0=hk;veh=null}}else if(hk>=0)di0=hk;else if(backState&&r.d.length>1){const k=r.d.findIndex(d=>{const x=d.s.indexOf(backState.id);return x>=0&&x<d.s.length-1});if(k>=0)di0=k}
   openPanel(`${r.t==="tram"?"G:link":r.n} — ${r.l}`,`${tl} route`+(veh&&veh.fleet?` · <b>${r.t==="ferry"?"Vessel":"Fleet number"} ${esc(veh.fleet)}</b>`:""),`<div class="webrow"><button class="btn" id="fullTT">Full timetable</button><button class="btn" id="trkBtn" data-ri="${i}" title="Follow one ${r.t==="ferry"?"ferry":r.t==="tram"?"tram":"bus"} on this route live on the map">📍 Track live</button></div><div id="trkBox"></div>`+routeBody(i,di0),{star:{list:"routes",key:r.n},veh:veh?{ri:i,di:di0,trip:veh.trip}:null});
-  rcState={key:r.n,i,di:di0,line:false};if(/^rail replacement bus$/i.test(r.l||"")&&typeof rbRouteBanner==="function"){pB.insertAdjacentHTML("afterbegin",rbRouteBanner(r.n));rbWireNotes();requestAnimationFrame(()=>{pB.scrollTop=0})}wireFullTT();tvKey=r.n;drawVariants(i,di0);applyTravel();applyVehStatus();insertAlerts([],[i]);wireDirs(i);routeArrows(i,di0);if(backState)pBack.style.display="block"}
+  rcState={key:r.n,i,di:di0,line:false};if(/^(rail|train) replacement (bus|service)$/i.test(r.l||"")&&typeof rbRouteBanner==="function"){pB.insertAdjacentHTML("afterbegin",rbRouteBanner(r.n));rbWireNotes();requestAnimationFrame(()=>{pB.scrollTop=0})}wireFullTT();tvKey=r.n;drawVariants(i,di0);applyTravel();applyVehStatus();insertAlerts([],[i]);wireDirs(i);routeArrows(i,di0);if(backState)pBack.style.display="block"}
 // on a train line, the route and direction that runs towards the tapped row's destination from the station the card was opened from
 function lineDirFor(nm,hint,sid){if(!hint||!sid||!ST[sid])return null;const all=lineRoutes[nm]||[];const base=x=>ST[x]?ST[x][0].toLowerCase().replace(/,.*$/,"").replace(/ (busway |bus )?station$/,"").trim():"";const b0=base(sid);
   const ids=new Set([sid,...(KIDS[sid]||[])]);let best=null;
@@ -751,7 +751,7 @@ async function openRouteTable(key,st,back){const file=key.replace(/[^A-Za-z0-9_-
   const data=RTC[key];const dirs=Object.keys(data).sort();const now=bneNow();
   st=Object.assign({dir:dirs[0],day:0,start:null},st||{});if(!data[st.dir])st.dir=dirs[0];
   // rail replacement buses: the day menu lists only the days the route runs (up to ~4 months ahead), starting at the next one
-  const isRB=!TNAME[key]&&nameIdx[key]!=null&&/^rail replacement bus$/i.test(R[nameIdx[key]].l||"");let runK=null;
+  const isRB=!TNAME[key]&&nameIdx[key]!=null&&/^(rail|train) replacement (bus|service)$/i.test(R[nameIdx[key]].l||"");let runK=null;
   if(isRB){runK=[];for(let k=0;k<130;k++){const dd=shiftDay(now.ymd,now.dow,k);if(dirs.some(dk=>data[dk].t.some(t=>t[1].some(si=>svcOn(si,dd)))))runK.push(k)}
     if(runK.length&&!runK.includes(st.day)){st.day=runK.find(k=>k>=st.day)??runK[runK.length-1];st.start=null}}
   const day=shiftDay(now.ymd,now.dow,st.day);const D=data[st.dir];
@@ -1776,7 +1776,17 @@ map.on("click",e=>{if(!rbOn||!rbSel||view!=="rbv")return;const box=[[e.point.x-7
   // more than one route here: pick one
   const d=document.createElement("div");d.innerHTML=`<div class="rbpt">Which route?</div>`+ns.map(n=>`<button class="rb rbr" data-pk="${esc(n)}" style="background:${RBC};color:#fff">${esc(n)}</button>`).join("");
   d.querySelectorAll("[data-pk]").forEach(b=>b.onclick=()=>rbOpenRoute(b.dataset.pk,cid));rbPop.setLngLat(e.lngLat).setDOMContent(d).addTo(map)});
-map.on("click",e=>{if(!rbOn||rbSel)return;const box=[[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]];const f=map.queryRenderedFeatures(box,{layers:["rb-all"]});if(f.length)rbCard(f[0].properties.c,true)});
+// tapping the grey closed track in the overview: one closure opens straight away; where several closures use the same
+// stretch of track (e.g. Boggo Road ↔ Varsity Lakes on two different weekends), list each with where, when and its dates
+map.on("click",e=>{if(!rbOn||rbSel)return;const box=[[e.point.x-7,e.point.y-7],[e.point.x+7,e.point.y+7]];
+  const ids=[...new Set(map.queryRenderedFeatures(box,{layers:["rb-all"]}).map(f=>f.properties.c))];if(!ids.length)return;
+  if(ids.length===1)return rbCard(ids[0],true);
+  const cs=ids.map(id=>RB.closures.find(c=>c.id===id)).filter(Boolean).sort((a,b)=>Object.keys(a.days)[0].localeCompare(Object.keys(b.days)[0]));
+  const d=document.createElement("div");d.className="rbch";
+  d.innerHTML=`<div class="rbpt">${cs.length} closures use this stretch of track</div>`+cs.map(c=>{const st=rbStatus(c),runs=rbRuns(c);
+    return `<a href="#" class="rbcho ${st.s}" data-rbc="${esc(c.id)}"><span class="rbsq"></span><span class="rbtx"><b>${esc(c.title)}</b><span>${esc(rbWhen(c))}</span><span>${runs.slice(0,3).map(r=>esc(r.txt)).join("<br>")}${runs.length>3?`<br>+ ${runs.length-3} more`:""}</span><span class="rbrs">${c.routes.map(esc).join(" · ")}</span></span></a>`}).join("");
+  d.querySelectorAll("[data-rbc]").forEach(a=>a.onclick=ev=>{ev.preventDefault();rbPop.remove();rbCard(a.dataset.rbc,true)});
+  rbPop.setLngLat(e.lngLat).setDOMContent(d).setMaxWidth("340px").addTo(map)});
 // ---------- live tracking of one vehicle from a route card: clears the other map layers, shows the route with its stops
 // and just that vehicle, and follows it (drag the map to look around; Re-centre to follow again)
 let TRK=null,trkTimer=null,trkSnap=null;
