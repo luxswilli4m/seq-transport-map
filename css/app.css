@@ -640,3 +640,4 @@ html.see #panel,html.see .moremenu,html.see .alertbtn,html.see .roundbtn,html.se
 body:not(.light) .mlbar{background:#f59e0b26;color:#fde68a}
 .btn.mlgo{background:#16a34a;color:#fff;border-color:#16a34a}
 .mlnote{min-height:70px}
+.mlrange{width:100%;margin:2px 0 8px}
