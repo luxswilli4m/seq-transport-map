@@ -2,17 +2,17 @@
  "_help": "What tools/sync_ondemand.py last read from each on-demand page (hours and key locations), so it can tell when Translink changes them. 'notes' are shown on the On demand cards.",
  "pages": {
   "gc": {
-   "read": "2026-12-05",
+   "read": "2026-12-06",
    "groups": {},
    "hours": "Weekdays 5:30am to 9pm; Weekends and public holidays 8am to 5pm"
   },
   "logan": {
-   "read": "2026-12-05",
+   "read": "2026-12-06",
    "groups": {},
    "hours": "Daily; Earliest drop-off is 6:15am; Latest drop-off is by 10pm"
   },
   "ipswich": {
-   "read": "2026-12-05",
+   "read": "2026-12-06",
    "groups": {
     "Roam zone C: parts of Goodna and Bellbird Park": {
      "hours": "Monday to Friday 6am to 7pm; Saturday 7am to 5:30pm",
@@ -34,7 +34,7 @@
    }
   },
   "bribie": {
-   "read": "2026-12-05",
+   "read": "2026-12-06",
    "groups": {
     "Bribie Island roam zone": {
      "hours": "Monday to Friday 4:30am to 10pm; Saturdays 7am to 10pm; Sundays and public holidays 7am to 7pm",
@@ -54,7 +54,7 @@
    }
   },
   "yarrabilba": {
-   "read": "2026-12-05",
+   "read": "2026-12-06",
    "groups": {
     "Yarrabilba roam zone": {
      "hours": "Monday to Friday 5am to 10pm; Saturdays 6am to 10pm; Sundays and public holidays 7am to 9pm",
@@ -67,7 +67,7 @@
    }
   },
   "tamborine": {
-   "read": "2026-12-05",
+   "read": "2026-12-06",
    "groups": {},
    "suburbs": [
     "Tamborine Mountain",
