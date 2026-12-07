@@ -1221,7 +1221,8 @@ async function cnSuggest(q){const out=[];const qn=norm(q);if(qn.length<2)return 
   const lm=(await addrPlaces()).filter(p=>qw.some(x=>hit(p,x))&&qw.every(x=>hit(p,x)||p.x.some(w=>w.startsWith(x))))
     .sort((a,b)=>(b.w.join(" ").startsWith(qn)-a.w.join(" ").startsWith(qn))||(qw.filter(x=>hit(b,x)).length-qw.filter(x=>hit(a,x)).length)||a.r-b.r||a.n.length-b.n.length).slice(0,8);
   lm.forEach(p=>out.push({g:"Places",t:p.n,sub:p.a||p.k,ty:p.k,ep:{ll:p.ll,label:p.n,sub:p.a}}));
-  const pa=parseAddr(q);if(pa.rest.replace(/[^a-z0-9]/g,"").length>=2){const rows=(await addrChunk(pa.key)).filter(r=>r.key.startsWith(pa.rest)||(r.st.toLowerCase().startsWith(pa.rest)));
+  const pa=parseAddr(q);if(pa.rest.replace(/[^a-z0-9]/g,"").length>=2){const squash=x=>x.replace(/[^a-z0-9]/g,""),pr=squash(pa.rest);   // also forgives a missing space ("HalcyonDrive")
+    const rows=(await addrChunk(pa.key)).filter(r=>r.key.startsWith(pa.rest)||(r.st.toLowerCase().startsWith(pa.rest))||(pr.length>=5&&squash(r.key).startsWith(pr)));
     const adds=[];for(const r of rows){const where=`${r.sub} QLD ${r.pc}`.trim();
       if(pa.num){let i=r.nums.indexOf(pa.num);const hits=i>=0?[i]:r.nums.map((n,j)=>n.startsWith(pa.num)?j:-1).filter(j=>j>=0).slice(0,3);
         hits.forEach(j=>adds.push({g:"Addresses",t:`${r.nums[j].toUpperCase()} ${r.st}`,sub:where,ty:"Address",ep:{ll:addrLL(r,j),label:`${r.nums[j].toUpperCase()} ${r.st}, ${r.sub}`,sub:where}}))}
@@ -1237,18 +1238,28 @@ async function cnOnline(q){const u="https://nominatim.openstreetmap.org/search?f
     const name=x.name||[ad.house_number,ad.road].filter(Boolean).join(" ")||x.display_name.split(",")[0];return {t:name,sub:[ad.house_number&&x.name?ad.house_number+" "+(ad.road||""):"",sub,ad.postcode].filter(Boolean).join(", "),sb:sub.toLowerCase(),ll:[+x.lon,+x.lat]}});
   const ql=q.toLowerCase();const named=r.filter(x=>x.sb&&ql.includes(x.sb));if(named.length)r=named;
   return r.map(x=>({g:"Found online (OpenStreetMap)",t:x.t,sub:x.sub,ty:"Online",ep:{ll:x.ll,label:x.t+(x.sb?", "+x.sub.split(", ").slice(-2,-1)[0]:""),sub:x.sub}}))}
+// From/To: "My location" and your last 5 picks show as soon as you tap an empty box (kept on this device only)
+const RECENT_KEY="seqmap_recent";
+function recentGet(){try{return JSON.parse(localStorage.getItem(RECENT_KEY)||"[]").filter(e=>e&&e.t&&e.ep&&(typeof e.ep!=="string"||ST[e.ep]))}catch(e){return []}}
+function recentAdd(e){if(!e||e.me||!e.ep)return;const k=x=>x.t+"|"+(x.sub||"");const l=[{t:e.t,sub:e.sub||"",ty:e.ty||"",ep:e.ep},...recentGet().filter(x=>k(x)!==k(e))].slice(0,5);try{localStorage.setItem(RECENT_KEY,JSON.stringify(l))}catch(x){}}
 function placePicker(inpId,resId,onPick,onClear){const inp=document.getElementById(inpId),res=document.getElementById(resId);let items=[],act=-1,seq=0,chosen=inp.value;
   const row=(e,k)=>`<div class="r" data-k="${k}"><span class="rt"><span>${esc(e.t)}</span>${e.sub?`<span class="rs">${esc(e.sub)}</span>`:""}</span>${typeof e.ep==="string"&&ST[e.ep]?`<span class="mls">${modeLetters(e.ep)}</span>`:""}<span class="ty">${esc(e.ty)}</span></div>`;
   const draw=(list,extra)=>{items=list;act=-1;let g="";res.innerHTML=list.map((e,k)=>(e.g!==g?`<div class="rg">${esc(g=e.g)}</div>`:"")+row(e,k)).join("")+(extra||"");res.style.display=res.innerHTML?"block":"none";
     res.querySelectorAll(".r").forEach(d=>d.onclick=()=>choose(items[+d.dataset.k]));const w=res.querySelector(".rweb");if(w)w.onclick=online};
   async function online(){const q=inp.value.trim(),my=++seq;res.innerHTML=`<div class="empty">Searching OpenStreetMap…</div>`;const r=await cnOnline(q);if(my!==seq)return;
     if(r&&r.length)draw(r,`<div class="rnote">Results from OpenStreetMap, limited to South East Queensland.</div>`);else res.innerHTML=`<div class="empty">${r?"Nothing found in South East Queensland":"Couldn't reach OpenStreetMap; try again"}</div>`}
-  function choose(e){if(!e)return;inp.value=chosen=e.ep&&!epIsStop(e.ep)?e.ep.label:e.t;res.style.display="none";inp.blur();onPick(e.ep)}
-  inp.oninput=async()=>{if(inp.value!==chosen){chosen=null;onClear&&onClear()}const q=inp.value,my=++seq;const list=await cnSuggest(q);if(my!==seq)return;
+  function choose(e){if(!e)return;
+    if(e.me){res.innerHTML=`<div class="empty">Finding your location…</div>`;if(!navigator.geolocation){res.innerHTML=`<div class="empty">Location isn't available on this device.</div>`;return}
+      navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.longitude,p.coords.latitude];if(!inSEQ(ll)){res.innerHTML=`<div class="empty">You're outside South East Queensland.</div>`;return}
+        choose({t:"My location",ty:"Your location",ep:{ll,label:"My location",sub:""}})},()=>{res.innerHTML=`<div class="empty">Location is blocked. On an iPad: Settings › Privacy & Security › Location Services › Safari Websites › While Using.</div>`},{enableHighAccuracy:true,maximumAge:30000,timeout:10000});return}
+    if(e.t!=="My location")recentAdd(e);inp.value=chosen=e.ep&&!epIsStop(e.ep)?e.ep.label:e.t;res.style.display="none";inp.blur();onPick(e.ep)}
+  const recents=()=>{const l=[{g:"Quick picks",t:"📍 My location",ty:"Your location",me:1},...recentGet().map(x=>({...x,g:"Recent"}))];draw(l)};
+  inp.oninput=async()=>{if(inp.value!==chosen){chosen=null;onClear&&onClear()}const q=inp.value,my=++seq;if(!q.trim())return recents();const list=await cnSuggest(q);if(my!==seq)return;
     draw(list,!list.length&&norm(q).length>=3?`<div class="empty">No stations, places or addresses match</div><div class="r rweb">🔎 Search online for “${esc(q.trim())}”<span class="ty">OpenStreetMap</span></div>`:"")};
   inp.onkeydown=ev=>{const rows=res.querySelectorAll(".r");if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ev.preventDefault();act=Math.max(0,Math.min(rows.length-1,act+(ev.key==="ArrowDown"?1:-1)));rows.forEach((r,k)=>r.classList.toggle("act",k===act));rows[act]&&rows[act].scrollIntoView({block:"nearest"})}
     else if(ev.key==="Enter"){const r=rows[act>=0?act:0];if(r)r.click()}else if(ev.key==="Escape")res.style.display="none"};
-  inp.addEventListener("focus",()=>{if(inp.value&&inp.value!==chosen)inp.oninput()});
+  inp.addEventListener("focus",()=>{if(inp.value&&inp.value!==chosen)inp.oninput();else recents()});
+
   document.addEventListener("click",ev=>{if(!res.contains(ev.target)&&ev.target!==inp)res.style.display="none"});
   return {set:v=>{inp.value=chosen=v}}}
 function showConnections(fromId){focusRoutes=null;backState=null;pBack.style.display="none";ctx=null;clearHL();setSel(null);webCam=null;PLAN.from=fromId||null;PLAN.to=null;PLAN.last=null;   /* each visit starts fresh */
