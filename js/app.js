@@ -194,10 +194,12 @@ function showUISettings(){const v=Math.round(parseFloat(getComputedStyle(documen
     <div class="uil">Transparency <span id="uiTaV">${v}%</span></div><input type="range" id="uiTa" min="0" max="80" step="5" value="${v}" aria-label="Card transparency">
     <div class="uin">Makes the cards, buttons and top bar see-through so more of the map shows.</div>
     <div class="uil">My location</div><label class="mlon"><input type="checkbox" id="uiMe"${meOn()?" checked":""}> Show the My location button</label>
+    <label class="mlon"><input type="checkbox" id="uiMeStart"${meStart()?" checked":""}${meOn()?"":" disabled"}> Zoom to my location when the map opens</label>
     <div class="uin">Adds a button under the top bar that shows where you are as a blue dot and can follow you as you move. Your location stays on this device and is never sent anywhere. Safari asks permission the first time.</div>
     <div class="uil">My layers</div><label class="mlon"><input type="checkbox" id="uiMl"${mlOn()?" checked":""}> Show the My layers drawing tools</label>
     <div class="uin">Adds My layers to More, a My layers ▾ button beside the main layers and Copy to My layers on on-demand cards, for drawing your own areas, lines and points and sharing them as files. Turning it off also hides your drawings from the map; they stay saved on this device for when you turn it back on.</div>`,{view:"uiset"});
-  document.getElementById("uiMe").onchange=e=>{try{localStorage.setItem("seqmap_locbtn",e.target.checked?"1":"0")}catch(x){}meApply()};
+  document.getElementById("uiMe").onchange=e=>{try{localStorage.setItem("seqmap_locbtn",e.target.checked?"1":"0")}catch(x){}document.getElementById("uiMeStart").disabled=!e.target.checked;meApply()};
+  document.getElementById("uiMeStart").onchange=e=>{try{localStorage.setItem("seqmap_locstart",e.target.checked?"1":"0")}catch(x){}};
   document.getElementById("uiMl").onchange=e=>{try{localStorage.setItem("seqmap_mltools",e.target.checked?"1":"0")}catch(x){}mlApplyOn()};
   const seg=()=>pB.querySelectorAll("[data-th]").forEach(x=>x.classList.toggle("on",x.dataset.th===theme));seg();
   pB.querySelectorAll("[data-th]").forEach(x=>x.onclick=()=>{if(x.dataset.th!==theme)document.getElementById("themeBtn").click();seg()});
@@ -2279,6 +2281,7 @@ document.addEventListener("focusin",e=>{if(e.target.matches&&e.target.matches("i
   if(window.visualViewport){visualViewport.addEventListener("resize",fix);visualViewport.addEventListener("scroll",fix)}
   addEventListener("orientationchange",fix);document.addEventListener("focusout",e=>{if(e.target.matches&&e.target.matches("input,textarea,select"))fix()});addEventListener("pageshow",fix)})();
 function meOn(){try{return localStorage.getItem("seqmap_locbtn")!=="0"}catch(e){return true}}
+function meStart(){try{return localStorage.getItem("seqmap_locstart")!=="0"}catch(e){return true}}
 let meApply=()=>{};
 // ---------- Find me: live location dot (position stays on this device; nothing is sent anywhere)
 // The button can be switched off in UI and settings (on unless switched off); off also stops GPS and removes the dot.
@@ -2340,6 +2343,8 @@ let meApply=()=>{};
     else{stop();setState("off");last=null;map.getSource("me").setData(FC([]))}};
   meApply=()=>{const on=meOn();btn.style.display=on?"":"none";if(!on){stop();setState("off");last=null;map.getSource("me").setData(FC([]));toast.style.display="none"}};
   meApply();
+  // zoom to you when the map opens (if both switches are on); if Safari's location is blocked it says how to allow it
+  if(meOn()&&meStart())btn.click();
   // dragging or zooming the map yourself stops following; the dot keeps updating
   map.on("movestart",e=>{if(st==="follow"&&e.originalEvent)setState("free")});
   // save battery: no GPS while the screen is locked or the page is in the background
