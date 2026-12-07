@@ -2168,17 +2168,24 @@ function searchRoutes(q){q=norm(q);if(!q)return[];const out=[];for(const e of ro
   return out.sort((a,b)=>a[0]-b[0]||(a[1].ty==="train")-(b[1].ty==="train")||cmpRoute(a[1].n.toUpperCase(),b[1].n.toUpperCase())).slice(0,40).map(x=>x[1])}
 function searchPlaces(q){q=norm(q);if(q.length<2)return[];const out=[];const w=q.split(" ");for(const e of placeIndex){if(!w.every(x=>e.key.includes(x)))continue;let sc=e.rank;if(e.key.startsWith(q))sc-=3;out.push([sc,e]);if(out.length>4000)break}
   const seenK=new Set();return out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).filter(e=>{const k=e.key+e.ty;if(seenK.has(k))return false;seenK.add(k);return true}).slice(0,40)}
-function setupSearch(inpId,resId,fn,pick){const inp=document.getElementById(inpId),res=document.getElementById(resId),clr=document.querySelector(`.clr[data-for="${inpId}"]`);let items=[],act=-1;
+function setupSearch(inpId,resId,fn,pick,more){const inp=document.getElementById(inpId),res=document.getElementById(resId),clr=document.querySelector(`.clr[data-for="${inpId}"]`);let items=[],act=-1;
   function render(){const q=inp.value;clr.style.display=q?"block":"none";items=fn(q);act=-1;if(!q){res.style.display="none";return}
     res.innerHTML=items.length?items.map((e,k)=>`<div class="r" data-k="${k}">${e.html}${e.k==="s"?`<span class="mls">${modeLetters(e.id)}</span>`:""}<span class="ty">${esc(e.ty)}</span></div>`).join(""):`<div class="empty">No matches</div>`;res.style.display="block";
-    res.querySelectorAll(".r").forEach(d=>d.onclick=()=>choose(items[+d.dataset.k]))}
+    res.querySelectorAll(".r").forEach(d=>d.onclick=()=>choose(items[+d.dataset.k]));
+    if(more&&q.trim().length>=2){const my=render.n=(render.n||0)+1;more(q).then(extra=>{if(my!==render.n||inp.value!==q||!extra.length)return;const base=items.length;items=items.concat(extra);
+      const html=extra.map((e,k)=>`<div class="r" data-k="${base+k}">${e.html}<span class="ty">${esc(e.ty)}</span></div>`).join("");
+      if(!base)res.innerHTML=html;else res.insertAdjacentHTML("beforeend",html);res.style.display="block";res.querySelectorAll(".r").forEach(d=>d.onclick=()=>choose(items[+d.dataset.k]))}).catch(()=>{})}}
   function choose(e){if(!e)return;res.style.display="none";inp.blur();pick(e)}
   inp.addEventListener("input",render);inp.addEventListener("focus",()=>{if(inp.value)render()});
   inp.addEventListener("keydown",ev=>{const rows=res.querySelectorAll(".r");if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ev.preventDefault();act=Math.max(0,Math.min(rows.length-1,act+(ev.key==="ArrowDown"?1:-1)));rows.forEach((r,k)=>r.classList.toggle("act",k===act));rows[act]&&rows[act].scrollIntoView({block:"nearest"})}else if(ev.key==="Enter")choose(items[act>=0?act:0]);else if(ev.key==="Escape")res.style.display="none"});
   clr.onclick=()=>{inp.value="";render();inp.focus()};
   document.addEventListener("click",ev=>{if(!res.contains(ev.target)&&ev.target!==inp)res.style.display="none"})}
 setupSearch("qRoute","rRoute",searchRoutes,e=>{webCam=null;if(e.k==="l")showLine(e.nm,false);else showRoute(e.i,false)});
-setupSearch("qPlace","rPlace",searchPlaces,e=>{if(e.k==="s")openStop(e.id,true);else{panel.style.display="none";setSel(null);clearHL();map.flyTo({center:e.c,zoom:e.k==="sub"?14.5:16.2,duration:700})}});
+// the station search also finds landmarks (shopping centres, hospitals, schools…) and street addresses, after the stops
+const placeMore=async q=>(await cnSuggest(q)).filter(x=>x.g!=="Stations and stops").slice(0,10).map(x=>({k:"pl",c:x.ep.ll,html:`<span>${esc(x.t)}${x.sub&&x.sub!==x.ty?` <small class="sub">${esc(x.sub)}</small>`:""}</span>`,ty:x.ty}));
+setupSearch("qPlace","rPlace",searchPlaces,e=>{if(e.k==="s")openStop(e.id,true);else{panel.style.display="none";clearHL();
+  if(e.k==="pl")map.getSource("sel").setData(FC([{type:"Feature",properties:{},geometry:{type:"Point",coordinates:e.c}}]));else setSel(null);
+  map.flyTo({center:e.c,zoom:e.k==="sub"?14.5:16.6,duration:700})}},placeMore);
 
 // ---------- info dialog
 document.getElementById("lgZones").innerHTML=Object.keys(ZCOL).map(k=>`<div class="sw" style="background:${ZCOL[k]};opacity:.85"></div><div><b>${k}xx</b> ${ZDESC[k]}</div>`).join("")+
@@ -2398,16 +2405,18 @@ const depBtn=document.getElementById("depBtn");
 const DEP_RADIUS=900,DEP_MAX=10;
 // the board is a sheet: drag its handle down to see the map above it (with the route you tapped), up for full screen
 function depTB(){return Math.round(document.getElementById("titlebar").getBoundingClientRect().bottom)}
-function depPlace(){const tb=depTB(),max=innerHeight-150;let off=DEP.sheet==null?0:DEP.sheet*(innerHeight-tb);const top=Math.min(max,tb+off);
+// same place and size as the cards: bottom-left on iPad and computer, a bottom sheet on phones; drag the handle to resize
+const depGap=()=>isPhone()?0:12;
+function depPlace(){const tb=depTB()+(isPhone()?0:8),max=innerHeight-150;const def=isPhone()?0.28:0.38;const f=DEP.sheet==null?def:DEP.sheet;const top=Math.min(max,tb+f*(innerHeight-tb));
   depPos(top);depView.classList.toggle("dpsheet",top>tb+4)}
 // sized from the bottom (height, not top): moving a fixed, scrolling panel's top left a stale white box on the map in testing
-function depPos(top){depView.style.top="auto";depView.style.height=(innerHeight-top)+"px"}
+function depPos(top){depView.style.top="auto";depView.style.height=(innerHeight-top-depGap())+"px"}
 function depSheet(frac){DEP.sheet=frac;try{localStorage.setItem("seqmap_depsheet",String(frac))}catch(e){}depPlace()}
 try{const v=parseFloat(localStorage.getItem("seqmap_depsheet"));if(isFinite(v))DEP.sheet=v}catch(e){}
 function depGrab(){const g=document.getElementById("dpGrab");if(!g||g._w)return;g._w=1;let y0=0,t0=0,drag=false;
   g.addEventListener("pointerdown",e=>{drag=true;y0=e.clientY;t0=depView.getBoundingClientRect().top;g.setPointerCapture(e.pointerId);depView.style.transition="none";e.preventDefault()});
-  g.addEventListener("pointermove",e=>{if(!drag)return;const tb=depTB(),top=Math.max(tb,Math.min(innerHeight-150,t0+e.clientY-y0));depPos(top);depView.classList.toggle("dpsheet",top>tb+4)});
-  const end=e=>{if(!drag)return;drag=false;depView.style.transition="";const tb=depTB();let top=depView.getBoundingClientRect().top;
+  g.addEventListener("pointermove",e=>{if(!drag)return;const tb=depTB()+(isPhone()?0:8),top=Math.max(tb,Math.min(innerHeight-150,t0+e.clientY-y0));depPos(top);depView.classList.toggle("dpsheet",top>tb+4)});
+  const end=e=>{if(!drag)return;drag=false;depView.style.transition="";const tb=depTB()+(isPhone()?0:8);let top=depView.getBoundingClientRect().top;
     if(Math.abs(e.clientY-y0)<6){top=top>tb+4?tb:tb+(innerHeight-tb)*0.5}   // a tap toggles full / half
     if(top-tb<40)top=tb;depSheet((top-tb)/(innerHeight-tb))};
   g.addEventListener("pointerup",end);g.addEventListener("pointercancel",end)}
@@ -2442,8 +2451,12 @@ function depSearchBox(){if(document.getElementById("dpQ"))return;depView.innerHT
   depGrab();const q=document.getElementById("dpQ"),res=document.getElementById("dpRes");
   const show=()=>{const v=q.value.trim();if(v.length<2){res.innerHTML="";res.style.display="none";return}
     const hits=searchPlaces(v).filter(e=>e.k==="s"&&ST[e.id]&&ST[e.id][5]&&ST[e.id][5].length).slice(0,8);
-    res.style.display="block";res.innerHTML=hits.length?hits.map(e=>`<button data-id="${esc(e.id)}" role="option"><b>${esc(ST[e.id][0])}</b><span>${esc(e.ty)}</span></button>`).join(""):`<div class="dpnone">No station or stop called that.</div>`;
-    res.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{DEP.open=b.dataset.id;q.value="";res.innerHTML="";res.style.display="none";q.blur();{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depMain("Loading departures…");depRefresh(false)})};
+    const draw=pl=>{res.style.display="block";res.innerHTML=(hits.map(e=>`<button data-id="${esc(e.id)}" role="option"><b>${esc(ST[e.id][0])}</b><span>${esc(e.ty)}</span></button>`).join("")+
+        pl.map((x,i)=>`<button data-pl="${i}" role="option"><b>${esc(x.t)}</b><span>Stops near here · ${esc(x.sub&&x.sub!==x.ty?x.sub:x.ty)}</span></button>`).join(""))||`<div class="dpnone">No station, stop or place called that.</div>`;
+      res.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{DEP.open=b.dataset.id;done()});
+      res.querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{const x=pl[+b.dataset.pl];DEP.ll=x.ep.ll;DEP.src="Near "+x.t;map.flyTo({center:x.ep.ll,zoom:15.5,duration:700});DEP.open=null;DEP.stops=depNearby(DEP.ll);DEP.placed=true;done()})};
+    const done=()=>{q.value="";res.innerHTML="";res.style.display="none";q.blur();{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depMain("Loading departures…");depRefresh(false)};
+    draw([]);const my=show.n=(show.n||0)+1;cnSuggest(v).then(r=>{if(my===show.n&&q.value.trim()===v)draw(r.filter(x=>x.g!=="Stations and stops").slice(0,6))}).catch(()=>{})};
   q.oninput=show;q.onkeydown=e=>{if(e.key==="Enter"){const f=res.querySelector("[data-id]");if(f)f.click()}if(e.key==="Escape"){q.value="";show()}}}
 function depMain(msg){depSearchBox();document.getElementById("dpMain").innerHTML=`<div class="dpnone">${esc(msg)}</div>`}
 function depKindOk(id){if(DEP.mode==="all")return true;const k=MODE_OF(ST[id][3]);return k===DEP.mode}
@@ -2451,7 +2464,7 @@ async function depRender(){if(!DEP.on)return;await ensureCal();
   const near=DEP.stops.filter(([id])=>depKindOk(id)),nearSet=new Set(near.map(x=>x[0])),fav=FAV.stops.filter(id=>ST[id]&&depKindOk(id)&&!nearSet.has(id));
   const head=`<div class="dphead"><div><h2>${DEP.open?esc(shortName(ST[DEP.open][0])):"Departures"}</h2><div class="dpsub">${DEP.open?`<button class="dplink" id="dpBack">‹ All nearby</button>`:esc(DEP.src)}${DEP.liveAt?` · live ${new Date(DEP.liveAt).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour:"numeric",minute:"2-digit"})}`:""}</div></div><button class="dpref" id="dpRef" title="Refresh" aria-label="Refresh">↻</button></div>`+
     (DEP.open?"":`<div class="dpmodes">${[["all","All"],["train","Train"],["bus","Bus"],["tram","G:link"],["ferry","Ferry"]].map(([k,t])=>`<button data-dm="${k}" class="${DEP.mode===k?"on":""}">${t}</button>`).join("")}</div>`);
-  const card=async(id,d,isFav)=>{const list=await depList(id,DEP.open?20:4);const s=ST[id];
+  const card=async(id,d,isFav)=>{const list=await depList(id,DEP.open?20:4);const s=ST[id];if(!list.length&&!DEP.open&&!isFav)return "";   // nearby stops with nothing leaving soon are left out
     return `<section class="dpstop" data-st="${id}"><header><b>${FAV.stops.includes(id)?"★ ":""}${esc(shortName(s[0]))}${DEP.dup.has(shortName(s[0]))?` <em>${DEP.dupMode.has(shortName(s[0]))?MODE_LBL[MODE_OF(s[3])]:list.length?"towards "+esc(cleanHead(TT.cal.hs[list[0].hi])):""}</em>`:""}</b><span>${d!=null&&d<2500?`${Math.round(d/10)*10} m · ${depWalk(d)} min walk`:d!=null?`${(d/1000).toFixed(d<10000?1:0)} km away`:isFav?"Saved stop":""}</span></header>${list.length?list.map(x=>depRow(id,x)).join(""):`<div class="dpnone">No more departures in the next 3 hours.</div>`}</section>`};
   {const c={};[...fav,...near.map(x=>x[0])].forEach(id=>{const n=shortName(ST[id][0]);c[n]=(c[n]||0)+1});DEP.dup=new Set(Object.keys(c).filter(k=>c[k]>1));
     // same name, different modes (a station's trains and buses) -> label by mode; same name, same mode (opposite stops) -> by direction
@@ -2467,7 +2480,7 @@ async function depRender(){if(!DEP.on)return;await ensureCal();
   const bk=document.getElementById("dpBack");if(bk)bk.onclick=()=>{DEP.open=null;depRender()};
   document.getElementById("dpRef").onclick=()=>depRefresh(true);
   const mp=document.getElementById("dpMap");if(mp)mp.onclick=()=>{const id=DEP.open;depSet(false);openStop(id,true)}}
-async function depRefresh(relocate){if(relocate||!DEP.ll){await depLocate();DEP.stops=depNearby(DEP.ll)}
+async function depRefresh(relocate){if(relocate||!DEP.ll){DEP.placed=false;await depLocate();DEP.stops=depNearby(DEP.ll)}
   const ids=[...FAV.stops,...DEP.stops.map(x=>x[0]),...(DEP.open?[DEP.open]:[])].flatMap(id=>[id,...(KIDS[id]||[])]);await depLive(ids);depRender()}
 function depSet(on){DEP.on=on;document.body.classList.toggle("dep",on);depBtn.classList.toggle("on",on);depBtn.setAttribute("aria-pressed",on);depBtn.textContent=on?"Back to map":"Departures";
   try{localStorage.setItem("seqmap_dep",on?"1":"0")}catch(e){}
@@ -2475,6 +2488,8 @@ function depSet(on){DEP.on=on;document.body.classList.toggle("dep",on);depBtn.cl
   if(on){closePanel();depPlace();DEP.open=null;depView.innerHTML="";depMain("Finding departures near you…");depRefresh(true);DEP.timer=setInterval(()=>{if(!document.hidden)depRefresh(false)},30000);DEP.tick=setInterval(()=>{if(!document.hidden)depRender()},15000)}
   else{depView.innerHTML="";DEP.route=null;focusRoutes=null;clearHL();setSel(null);syncVehVis();map.resize()}}
 depBtn.onclick=()=>depSet(!DEP.on);
+// Journey Search stays on the top bar in Departures: it closes the board and starts from the stop you were looking at
+document.getElementById("cnBtn").addEventListener("click",e=>{if(!DEP.on)return;e.stopImmediatePropagation();const from=DEP.open||(DEP.stops[0]&&DEP.stops[0][0]);depSet(false);showConnections(from||undefined)},true);
 addEventListener("resize",()=>{if(DEP.on)depPlace()});
 try{if(localStorage.getItem("seqmap_dep")==="1")depSet(true)}catch(e){}
 // ---------- compass: shows when the map is rotated; tap to turn north back up
