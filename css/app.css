@@ -599,7 +599,8 @@ html.see #panel,html.see .moremenu,html.see .alertbtn,html.see .roundbtn,html.se
   body:not(.phone) #titlebar{gap:5px;flex-wrap:wrap;row-gap:6px}
   body:not(.phone) #titlebar h1{font-size:13px;padding:5px 8px}
   body:not(.phone) .badge-unoff{font-size:9px;padding:2px 4px;letter-spacing:.3px}
-  body:not(.phone) #titlebar .alertbtn{padding:0 9px;font-size:12.5px}
+  body:not(.phone) #titlebar .alertbtn{padding:0 7px;font-size:12px}
+  body:not(.phone) #titlebar{gap:4px}
   body:not(.phone) #titlebar .roundbtn{width:32px;height:32px}
   body:not(.phone) #chips{flex-wrap:wrap;overflow:visible;row-gap:6px}
 }
@@ -644,9 +645,10 @@ body:not(.light) .mlbar{background:#f59e0b26;color:#fde68a}
 
 /* Departures board (Departures button): full screen under the top bar; the map's other controls hide until it's off */
 .depbtn.on{background:#E463A4;color:#fff;border-color:#E463A4}
-#depView{display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#0b1220;color:#f8fafc;padding:0 0 calc(24px + env(safe-area-inset-bottom))}
+#depView{display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;overflow:hidden;flex-direction:column;background:#0b1220;color:#f8fafc}
+#dpMain{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 0 calc(24px + env(safe-area-inset-bottom))}
 body.light #depView{background:#f1f5f9;color:#0f172a}
-body.dep #depView{display:block}
+body.dep #depView{display:flex}
 body.dep #searches,body.dep #chips,body.dep #panel,body.dep #meBtn,body.dep #meToast,body.dep #titlebar>*:not(h1):not(.badge-unoff):not(#depBtn){display:none!important}
 .dphead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:18px 18px 10px;max-width:760px;margin:0 auto}
 .dphead h2{margin:0;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.5px}
@@ -676,14 +678,23 @@ body.light .dprow.live .dpm{color:#15803d}body.light .dprow.late .dpm{color:#c24
 .dpfoot{text-align:center;padding:6px 0 18px}
 .dplink{background:none;border:0;color:#E463A4;font:600 15px system-ui,sans-serif;cursor:pointer;padding:4px 0}
 .dpstop header b em{font-style:normal;font-weight:600;font-size:13px;opacity:.65;margin-left:4px}
-.dpsearch{position:sticky;top:0;z-index:2;padding:12px 12px 6px;max-width:760px;margin:0 auto;background:inherit}
+.dpsearch{position:relative;z-index:2;flex:none;width:100%;box-sizing:border-box;padding:8px 12px 6px;max-width:760px;margin:0 auto;background:inherit}
 #depView .dpsearch{background:#0b1220}body.light #depView .dpsearch{background:#f1f5f9}
 #dpQ{width:100%;box-sizing:border-box;font:500 17px system-ui,sans-serif;padding:12px 16px;border-radius:14px;border:1px solid #ffffff26;background:#111a2e;color:inherit;outline:none}
 body.light #dpQ{background:#fff;border-color:#0f172a26}
 #dpQ:focus{border-color:#E463A4}
-#dpRes{display:none;margin-top:6px;background:#111a2e;border-radius:14px;overflow:hidden;box-shadow:0 8px 24px #0006}
+#dpRes{display:none;position:absolute;left:12px;right:12px;top:100%;max-height:60vh;overflow-y:auto;margin-top:-2px;background:#111a2e;border-radius:14px;overflow:hidden;box-shadow:0 8px 24px #0006}
 body.light #dpRes{background:#fff;box-shadow:0 8px 24px #0f172a26}
 #dpRes button{display:block;width:100%;text-align:left;border:0;border-top:1px solid #ffffff12;background:none;color:inherit;padding:12px 16px;cursor:pointer;font:inherit}
 body.light #dpRes button{border-top-color:#0f172a12}
 #dpRes button:first-child{border-top:0}#dpRes button b{display:block;font-size:16px}#dpRes button span{font-size:13px;opacity:.65}
 .dpsec{font-size:15px;text-transform:uppercase;letter-spacing:.6px;opacity:.6;margin:20px 6px 10px}
+.cnt.cnsoon{background:#dbeafe;color:#1e40af}body:not(.light) .cnt.cnsoon{background:#1e3a8a66;color:#bfdbfe}
+#depView{transition:top .25s ease}
+#depView.dpsheet{border-radius:20px 20px 0 0;box-shadow:0 -6px 24px #0005}
+.dpgrab{display:flex;justify-content:center;padding:2px 0 10px;cursor:grab;touch-action:none}
+.dpgrab i{display:block;width:44px;height:5px;border-radius:3px;background:currentColor;opacity:.35}
+#depView.dpsheet .dpsearch{border-radius:20px 20px 0 0}
+.dprow{cursor:pointer}.dprow.sel{background:#E463A41f;box-shadow:inset 4px 0 0 #E463A4}
+#northBtn{position:fixed;right:12px;z-index:25;width:44px;height:44px;border-radius:50%;border:1px solid rgba(0,0,0,.3);background:#1b2433;color:#fff;display:none;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+body.light #northBtn{background:#fff;color:#1b2433}

@@ -57,9 +57,9 @@ const map = new maplibregl.Map({
   style:{version:8,glyphs:BASE+"assets/fonts/{fontstack}/{range}.pbf",sprite:BASE+"assets/sprites/v4/"+THEME[theme].sprite,
     sources:{protomaps:{type:"vector",url:"pmtiles://"+BASE+"tiles/seq.pmtiles",attribution:'Unofficial map · Contains Translink / Qld Government open data · © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> · <a href="https://protomaps.com" target="_blank">Protomaps</a>'}},
     layers:baseLayers(theme)},
-  center:[153.03,-27.48],zoom:9.3,minZoom:7.5,maxZoom:18,maxBounds:[[151.4,-28.9],[154.3,-25.6]],attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false
+  center:[153.03,-27.48],zoom:9.3,minZoom:7.5,maxZoom:18,maxBounds:[[151.4,-28.9],[154.3,-25.6]],attributionControl:{compact:true},pitchWithRotate:false,maxPitch:0
 });
-map.touchZoomRotate.disableRotation();
+map.touchPitch.disable();   // rotate with two fingers (or right-drag / Ctrl-drag on a computer); the map stays flat
 // no + / − zoom buttons: pinch, scroll or double-tap to zoom
 await new Promise(r=>map.on("load",r));
 document.getElementById("loading").style.display="none";
@@ -975,7 +975,7 @@ map.on("click",e=>{if(!pjOn)return;const box=[[e.point.x-7,e.point.y-7],[e.point
   if(map.isStyleLoaded())add_();else map.once("idle",add_)})();
 // ---------- BAU menu: quick zoom to key stations (ids from data/network.json)
 (()=>{const w=document.getElementById("bauWrap"),b=document.getElementById("bauBtn");if(!w)return;
-  const set=o=>{w.classList.toggle("open",o);b.setAttribute("aria-expanded",o)};
+  const set=o=>{w.classList.toggle("open",o);b.setAttribute("aria-expanded",o);if(o&&window.menuFit)menuFit(w.querySelector(".moremenu"))};
   b.onclick=e=>{e.stopPropagation();document.getElementById("moreWrap").classList.remove("open");set(!w.classList.contains("open"))};
   const wire=()=>w.querySelectorAll("[data-bau]").forEach(x=>x.onclick=()=>{set(false);const id=x.dataset.bau;if(!ST[id])return;webCam=null;openStop(id,true);
     // land close enough for the platform areas and numbers (they appear from zoom 15.5 and 16); a plain station tap stops at 15
@@ -1007,7 +1007,24 @@ function nearIdx(d,xy,maxM){const out=[];const gx=Math.floor(xy[0]*98.7),gy=Math
 function planGroup(k){const s=ST[k];if(!s)return [];const base=n=>n.toLowerCase().replace(/,\s*(stop|platform)\s+\w+$/,"").replace(/\s+(busway |bus |train |ferry )?(station|terminal)$/,"").trim();const b=base(s[0]);if(b.length<3)return [];
   const out=[];for(const [k2,o] of Object.entries(ST)){if(k2===k||!o[5]||!o[5].length)continue;if(base(o[0])!==b)continue;const m=dist(s,o);if(m<=300)out.push([k2,m])}return out}
 let RAP_BLK=null;
-let RAP_WALK=null;   // {from:Map, to:Map} stop index -> real walking metres to/from a place or address, measured before the search   // Set of "pattern:position" a step-free journey can't board or alight at (lift outages), or null
+let RAP_WALK=null;
+// direct services that leave before the quickest journey (which may wait for a faster train): the search above
+// finds the earliest arrival, so a bus leaving sooner but arriving a little later would otherwise never be offered
+function planSooner(d,t0,tEnd,maxM,fromStop,bestArr){const starts=new Map(),ends=new Map(),BL=RAP_BLK;
+  const add=(map,s,m,real)=>{const w=m<30?0:real?routeMin(m):walkMin(m);if(!map.has(s)||map.get(s).w>w)map.set(s,{m,w})};
+  if(fromStop){const k=PLAN.from;if(d.idx.has(k))add(starts,d.idx.get(k),0);for(const [g,m] of planGroup(k)){const si=d.idx.get(g);if(si!=null)add(starts,si,m)}}
+  else nearIdx(d,epXY(PLAN.from),maxM).forEach(([si,m])=>{const rw=RAP_WALK&&RAP_WALK.from.get(si);add(starts,si,rw||m,!!rw)});
+  if(epIsStop(PLAN.to)&&d.idx.has(PLAN.to))add(ends,d.idx.get(PLAN.to),0);
+  nearIdx(d,epXY(PLAN.to),maxM).forEach(([si,m])=>{const rw=RAP_WALK&&RAP_WALK.to.get(si);add(ends,si,rw||m,!!rw)});
+  const best=new Map();
+  for(const [si,sv] of starts)for(const [pi,pos] of d.sp[si]){const p=d.p[pi];if(BL&&BL.has(pi+":"+pos))continue;
+    let ai=-1;for(let i=pos+1;i<p.s.length;i++){const e=ends.get(p.s[i]);if(e&&!(BL&&BL.has(pi+":"+i))&&(ai<0||p.tt[0][i]+e.w<p.tt[0][ai]+ends.get(p.s[ai]).w))ai=i}
+    if(ai<0)continue;const ev=ends.get(p.s[ai]);
+    for(let j=0;j<p.tt.length;j++){const dep=p.tt[j][pos];if(dep<t0+sv.w||dep>=tEnd)continue;const arr=p.tt[j][ai]+ev.w;if(arr>bestArr+30)continue;
+      const key=pi+":"+j;const legs=[];if(sv.m>=30)legs.push({type:"walk",from:null,to:si,m:sv.m});
+      legs.push({type:"ride",pi,trip:j,bpos:pos,apos:ai,from:si,to:p.s[ai],dep,arr:p.tt[j][ai]});if(ev.m>=30)legs.push({type:"walk",from:p.s[ai],toKey:null,m:ev.m});
+      const o={legs,arr,dep,leave:dep-sv.w,changes:0,sooner:true};if(!best.has(key)||best.get(key).arr>arr)best.set(key,o)}}
+  return [...best.values()].sort((a,b)=>a.leave-b.leave||a.arr-b.arr).filter((o,i,a)=>!a.slice(0,i).some(x=>x.leave===o.leave&&x.arr===o.arr)).slice(0,2)}   // {from:Map, to:Map} stop index -> real walking metres to/from a place or address, measured before the search   // Set of "pattern:position" a step-free journey can't board or alight at (lift outages), or null
 function raptor(d,fromKeys,toKeys,t0,maxM,K=5,startM=maxM){const n=d.s.length,INF=1e9;const BL=RAP_BLK;const best=new Float64Array(n).fill(INF);const arr=[],par=[];
   const fromXY=fromKeys.map(epXY),toXY=toKeys.map(epXY);if(startM<=0&&!fromKeys.every(epIsStop))startM=maxM;
   const start=new Map();if(startM<=0)fromKeys.forEach(k=>{if(d.idx.has(k))start.set(d.idx.get(k),{t:t0,m:0});
@@ -1085,13 +1102,14 @@ async function planSearch(){const box=document.getElementById("cnRes");const my=
     opts=dir}
   else if(fromStop){const w=run(maxM).filter(x=>x.legs[0]&&x.legs[0].type==="walk").sort((a,b)=>a.arr-b.arr)[0];if(w&&w.arr<=Math.min(...opts.map(x=>x.arr))-15)extra=w}
   if(arriveBy)extra=null;
+  let sooner=[];if(!arriveBy&&opts.length){const first=Math.min(...opts.map(x=>x.dep)),bestArr=Math.min(...opts.map(x=>x.arr));if(first-t0>=4)sooner=planSooner(d,t0,first,maxM,fromStop,bestArr).filter(x=>!opts.some(y=>y.dep===x.dep&&y.arr===x.arr))}
   RAP_BLK=null;
   let notSF=null;
   if(blkSet){const uses=o=>o.legs.some(l=>l.type==="ride"&&(blkSet.has(l.pi+":"+l.bpos)||blkSet.has(l.pi+":"+l.apos)));
     const r=raptor(d,fk,tk,t0,maxM,5,fromStop?0:maxM).filter(uses).sort((a,b)=>a.arr-b.arr||a.changes-b.changes)[0];
     if(r&&!opts.some(x=>x.arr===r.arr&&x.leave===r.leave&&x.changes===r.changes))notSF=r;
     if(notSF&&chNote&&notSF.changes===0)chNote="The direct service needs a platform whose lift is out of service today, so these step-free options include a change. It's shown last."}
-  opts.sort(arriveBy?((a,b)=>b.leave-a.leave||a.changes-b.changes):((a,b)=>a.arr-b.arr||a.changes-b.changes||b.leave-a.leave));const pick=opts.slice(0,4);const show=pick.sort(arriveBy?((a,b)=>a.changes-b.changes||b.leave-a.leave):((a,b)=>a.changes-b.changes||a.arr-b.arr)).slice(0,3);if(extra){extra.walkFirst=true;show.push(extra)}if(notSF){notSF.notSF=true;show.push(notSF)}
+  opts.sort(arriveBy?((a,b)=>b.leave-a.leave||a.changes-b.changes):((a,b)=>a.arr-b.arr||a.changes-b.changes||b.leave-a.leave));const pick=opts.slice(0,4);const show=pick.sort(arriveBy?((a,b)=>a.changes-b.changes||b.leave-a.leave):((a,b)=>a.changes-b.changes||a.arr-b.arr)).slice(0,3);if(sooner.length)show.unshift(...sooner);if(extra){extra.walkFirst=true;show.push(extra)}if(notSF){notSF.notSF=true;show.push(notSF)}
   // every walk follows real streets and paths (js/walk.js); times are then worked out from the real distance
   const noSteps=!!PLAN.noSteps;box.innerHTML=`<div class="sub">Finding walking routes…</div>`;
   const xyA=l=>l.from==null?epXY(PLAN.from):d.xy[l.from],xyB=l=>l.to==null?epXY(PLAN.to):d.xy[l.to];
@@ -1111,13 +1129,13 @@ async function planSearch(){const box=document.getElementById("cnRes");const my=
   if(walkAll){if(walkAll.quick)show.unshift(walkAll);else show.push(walkAll)}
   if(!show.length){box.innerHTML=`<div class="sub">No connection found${arriveBy?` that arrives by ${clock(byT)}`:""}${maxM<2000?" — try a larger walking distance":""}. ${arriveBy?"Try a later time, or":"Services may have finished for the day; try a later day or"} check Translink's journey planner.</div>`;return}
   PLAN.last={d,show};const nm=k=>esc(shortName(ST[d.s[k]]?ST[d.s[k]][0]:d.s[k]));const wideNote=(wide?`<div class="odnote" style="margin-top:0">No services from ${esc(epName(PLAN.from))} itself get there, so these start from stops within ${maxM} m.</div>`:"")+(chNote?`<div class="odnote" style="margin-top:0">${chNote}</div>`:"");
-  const main=show.filter(x=>!x.walkFirst&&!x.walkAll&&!x.notSF);const minArr=Math.min(...main.map(x=>x.arr)),fastI=show.findIndex(x=>!x.walkFirst&&!x.walkAll&&!x.notSF&&x.arr===minArr),minCh=main.length?main[0].changes:0;
+  const main=show.filter(x=>!x.walkFirst&&!x.walkAll&&!x.notSF&&!x.sooner);const minArr=Math.min(...main.map(x=>x.arr)),fastI=show.findIndex(x=>!x.walkFirst&&!x.walkAll&&!x.notSF&&x.arr===minArr),minCh=main.length?main[0].changes:0;
   const byNote=arriveBy?`<div class="odnote" style="margin-top:0">Latest ways to arrive by ${clock(byT)}${dayOff?" on "+esc(document.getElementById("cnDay").selectedOptions[0].textContent):""}.</div>`:"";
   box.innerHTML=byNote+wideNote+show.map((o,oi)=>{const dur=o.arr-o.leave;
     // with Avoid steps on, a journey whose walk can't avoid steps says so; otherwise steps show as the orange "!" by Walking
     const sfTag=o.notSF?`<span class="cnt cnacc out" title="This journey needs a platform whose lift is out of service today (Translink alert)">Not step-free today: lift out at ${esc([...new Set(o.legs.filter(l=>l.type==="ride").flatMap(l=>[l.from,l.to]).map(k=>d.s[k]).filter(id=>LB.has(id)).map(id=>LB.get(id).nm))].join(", "))}</span>`:"";
     const stepsTag=sfTag+(o.legs.some(l=>l.route&&l.route.forced)?`<span class="cnt cnsteps" title="No step-free way was found for part of the walking">Includes steps</span>`:"");
-    const tags=o.walkAll?`<span class="cnt cnwa">Walk all the way</span>${o.quick?`<span class="cnt">Quickest</span>`:""}`:o.walkFirst?`<span class="cnt cnw">${Math.min(...main.map(x=>x.arr))-o.arr} min sooner if you walk to a nearby stop</span>`:((o===main[0]&&main.some(x=>x.changes>minCh)?`<span class="cnt">Fewest changes</span>`:"")+(oi===fastI&&main.some(x=>x.changes!==main[0].changes)?`<span class="cnt">Fastest</span>`:""));
+    const tags=o.sooner?`<span class="cnt cnsoon">Leaves sooner</span>`:o.walkAll?`<span class="cnt cnwa">Walk all the way</span>${o.quick?`<span class="cnt">Quickest</span>`:""}`:o.walkFirst?`<span class="cnt cnw">${Math.min(...main.map(x=>x.arr))-o.arr} min sooner if you walk to a nearby stop</span>`:((o===main[0]&&main.some(x=>x.changes>minCh)?`<span class="cnt">Fewest changes</span>`:"")+(oi===fastI&&main.some(x=>x.changes!==main[0].changes)?`<span class="cnt">Fastest</span>`:""));
     return `<div class="cno" data-o="${oi}"><div class="cnh"><b>${clock(o.leave)} → ${clock(o.arr)}</b><span>${dur} min · ${o.walkAll?"walk":o.changes?o.changes+" change"+(o.changes>1?"s":""):"direct"}</span>${o.legs.some(l=>l.type==="walk")?`<span class="cnwb"><span class="cnwarn" id="cnWarn${oi}" title="A walk in this journey has a steep stretch or steps" hidden>!</span><button class="cnwalk" data-w="${oi}">Walking ›</button></span>`:""}</div>${(at=>tags||stepsTag||at?`<div class="cntags">${tags}${stepsTag}${at}</div>`:"")(accJourneyTags(o,d))}`+
       o.legs.map((l,li)=>{if(l.type==="walk"){const a=l.from==null?"from "+esc(epName(PLAN.from)):"from "+nm(l.from);const b=l.to==null?"to "+esc(epName(PLAN.to)):"to "+nm(l.to);return `<div class="cnl walk" data-leg="${oi},${li}">🚶 Walk ${Math.round(l.m/10)*10} m (about ${legMin(l)} min) ${a} ${b}</div>`}
         const p=d.p[l.pi];const r=R[p.r];const lab=r.t==="train"?lineAt(p.r,d.s[l.from]):r.t==="tram"?"G:link":r.n;const bd=r.t==="train"?lineBadge(lab):badge(p.r,lab);const pl=p.pl[l.bpos]>=0?(TT.cal.pl||[])[p.pl[l.bpos]]:"";
@@ -1187,7 +1205,10 @@ async function planLive(show){let tf;try{tf=await getTrips()}catch(e){return}con
 const ADDR={places:null,chunks:{}};
 const SEQB=[151.8,-28.4,153.6,-26.0],inSEQ=([x,y])=>x>=SEQB[0]&&x<=SEQB[2]&&y>=SEQB[1]&&y<=SEQB[3];
 const STTYPE={st:"street",rd:"road",dr:"drive",ct:"court",ave:"avenue",av:"avenue",cres:"crescent",cr:"crescent",pl:"place",pde:"parade",cct:"circuit",tce:"terrace",cl:"close",bvd:"boulevard",blvd:"boulevard",ln:"lane",hwy:"highway",esp:"esplanade",gr:"grove",pkwy:"parkway",sq:"square",mwy:"motorway"};
-function addrPlaces(){return ADDR.places||(ADDR.places=fetch(BASE+"data/addr/places.json"+DV).then(r=>r.json()).then(a=>a.map(p=>({n:p[0],k:p[1],a:p[2],ll:[p[3],p[4]],r:p[5],w:norm(p[0]).split(" ")}))).catch(()=>[]))}
+// extra words a landmark can be found by: its kind (and everyday names for it) and its suburb, so "Coomera shops"
+// finds Westfield Coomera and "Chermside hospital" finds The Prince Charles Hospital
+const PLACE_ALIAS={"Shopping centre":"shops shopping mall","Supermarket":"shops shop","Hospital":"hospital","University":"uni university campus","Swimming pool":"pool aquatic","Library":"library","Park":"park","Beach":"beach","Theme park":"theme park"};
+function addrPlaces(){return ADDR.places||(ADDR.places=fetch(BASE+"data/addr/places.json"+DV).then(r=>r.json()).then(a=>a.map(p=>({n:p[0],k:p[1],a:p[2],ll:[p[3],p[4]],r:p[5],w:norm(p[0]).split(" "),x:norm([p[1],PLACE_ALIAS[p[1]]||"",String(p[2]||"").split(",").pop()].join(" ")).split(" ").filter(Boolean)}))).catch(()=>[]))}
 function addrChunk(k){return ADDR.chunks[k]||(ADDR.chunks[k]=fetch(BASE+"data/addr/"+k+".json"+DV).then(r=>r.ok?r.json():[]).then(rows=>rows.map(([st,sub,pc,nums,dx,dy])=>({st,sub,pc,nums,dx,dy,key:(st+" "+sub).toLowerCase()}))).catch(()=>[]))}
 function addrLL(row,i){let x=0,y=0;for(let j=0;j<=i;j++){x+=row.dx[j];y+=row.dy[j]}return [x/1e5,y/1e5]}
 function parseAddr(q){q=q.toLowerCase().replace(/[,]/g," ").replace(/\s+/g," ").trim();
@@ -1195,8 +1216,10 @@ function parseAddr(q){q=q.toLowerCase().replace(/[,]/g," ").replace(/\s+/g," ").
   return {num:m?m[1]:null,rest,key:(rest.replace(/[^a-z0-9]/g,"").slice(0,2)+"__").slice(0,2)}}
 async function cnSuggest(q){const out=[];const qn=norm(q);if(qn.length<2)return out;
   searchPlaces(q).filter(e=>e.k==="s").slice(0,8).forEach(e=>out.push({g:"Stations and stops",t:ST[e.id][0],ty:e.ty,ep:e.id}));
-  const qw=qn.split(" ");const lm=(await addrPlaces()).filter(p=>qw.every(x=>p.w.some(w=>w.startsWith(x))))
-    .sort((a,b)=>(b.w.join(" ").startsWith(qn)-a.w.join(" ").startsWith(qn))||a.r-b.r||a.n.length-b.n.length).slice(0,8);
+  const qw=qn.split(" ");const hit=(p,x)=>p.w.some(w=>w.startsWith(x));
+  // every word must match the name, or the kind/suburb; at least one must match the name itself
+  const lm=(await addrPlaces()).filter(p=>qw.some(x=>hit(p,x))&&qw.every(x=>hit(p,x)||p.x.some(w=>w.startsWith(x))))
+    .sort((a,b)=>(b.w.join(" ").startsWith(qn)-a.w.join(" ").startsWith(qn))||(qw.filter(x=>hit(b,x)).length-qw.filter(x=>hit(a,x)).length)||a.r-b.r||a.n.length-b.n.length).slice(0,8);
   lm.forEach(p=>out.push({g:"Places",t:p.n,sub:p.a||p.k,ty:p.k,ep:{ll:p.ll,label:p.n,sub:p.a}}));
   const pa=parseAddr(q);if(pa.rest.replace(/[^a-z0-9]/g,"").length>=2){const rows=(await addrChunk(pa.key)).filter(r=>r.key.startsWith(pa.rest)||(r.st.toLowerCase().startsWith(pa.rest)));
     const adds=[];for(const r of rows){const where=`${r.sub} QLD ${r.pc}`.trim();
@@ -2211,7 +2234,7 @@ document.getElementById("layersBtn").onclick=e=>{e.stopPropagation();phDrop("lay
 document.getElementById("searchBtn").onclick=e=>{e.stopPropagation();const opening=!document.body.classList.contains("p-search");phDrop("search");if(opening)setTimeout(()=>document.getElementById("qRoute").focus(),50)};
 document.getElementById("searchJS").onclick=()=>{phDrop(null);showConnections()};
 (()=>{const w=document.getElementById("savedWrap"),b=document.getElementById("savedBtn");
-  b.onclick=e=>{e.stopPropagation();const o=!w.classList.contains("open");phDrop("saved");["moreWrap","bauWrap"].forEach(id=>{const x=document.getElementById(id);if(x)x.classList.remove("open")});w.classList.toggle("open",o);b.setAttribute("aria-expanded",o)};
+  b.onclick=e=>{e.stopPropagation();const o=!w.classList.contains("open");phDrop("saved");["moreWrap","bauWrap"].forEach(id=>{const x=document.getElementById(id);if(x)x.classList.remove("open")});w.classList.toggle("open",o);if(o&&window.menuFit)menuFit(w.querySelector(".moremenu"));b.setAttribute("aria-expanded",o)};
   document.getElementById("savedStops").onclick=()=>{phDrop(null);document.getElementById("favStopsBtn").click()};
   document.getElementById("savedRoutes").onclick=()=>{phDrop(null);document.getElementById("favRoutesBtn").click()};
   // the Saved button shows the same counts and orange/red status as the two buttons it replaces
@@ -2373,7 +2396,26 @@ const DEP={dup:new Set(),dupMode:new Set(),on:false,ll:null,src:"",stops:[],mode
 const depView=document.createElement("div");depView.id="depView";depView.setAttribute("role","region");depView.setAttribute("aria-label","Departures near you");document.body.appendChild(depView);
 const depBtn=document.getElementById("depBtn");
 const DEP_RADIUS=900,DEP_MAX=10;
-function depPlace(){const t=document.getElementById("titlebar");depView.style.top=Math.round(t.getBoundingClientRect().bottom)+"px"}
+// the board is a sheet: drag its handle down to see the map above it (with the route you tapped), up for full screen
+function depTB(){return Math.round(document.getElementById("titlebar").getBoundingClientRect().bottom)}
+function depPlace(){const tb=depTB(),max=innerHeight-150;let off=DEP.sheet==null?0:DEP.sheet*(innerHeight-tb);const top=Math.min(max,tb+off);
+  depPos(top);depView.classList.toggle("dpsheet",top>tb+4)}
+// sized from the bottom (height, not top): moving a fixed, scrolling panel's top left a stale white box on the map in testing
+function depPos(top){depView.style.top="auto";depView.style.height=(innerHeight-top)+"px"}
+function depSheet(frac){DEP.sheet=frac;try{localStorage.setItem("seqmap_depsheet",String(frac))}catch(e){}depPlace()}
+try{const v=parseFloat(localStorage.getItem("seqmap_depsheet"));if(isFinite(v))DEP.sheet=v}catch(e){}
+function depGrab(){const g=document.getElementById("dpGrab");if(!g||g._w)return;g._w=1;let y0=0,t0=0,drag=false;
+  g.addEventListener("pointerdown",e=>{drag=true;y0=e.clientY;t0=depView.getBoundingClientRect().top;g.setPointerCapture(e.pointerId);depView.style.transition="none";e.preventDefault()});
+  g.addEventListener("pointermove",e=>{if(!drag)return;const tb=depTB(),top=Math.max(tb,Math.min(innerHeight-150,t0+e.clientY-y0));depPos(top);depView.classList.toggle("dpsheet",top>tb+4)});
+  const end=e=>{if(!drag)return;drag=false;depView.style.transition="";const tb=depTB();let top=depView.getBoundingClientRect().top;
+    if(Math.abs(e.clientY-y0)<6){top=top>tb+4?tb:tb+(innerHeight-tb)*0.5}   // a tap toggles full / half
+    if(top-tb<40)top=tb;depSheet((top-tb)/(innerHeight-tb))};
+  g.addEventListener("pointerup",end);g.addEventListener("pointercancel",end)}
+function depShowRoute(ri,stopId){DEP.route=ri;clearHL();focusRoutes=new Set([ri]);drawPaths([ri]);setSel(stopId);syncVehVis();
+  if(DEP.sheet==null||DEP.sheet<0.2)depSheet(0.5);
+  const tb=depTB(),top=depView.getBoundingClientRect().top;let bb=null;R[ri].d.forEach((d,di)=>path(ri,di).forEach(([x,y])=>{bb=bb?[Math.min(bb[0],x),Math.min(bb[1],y),Math.max(bb[2],x),Math.max(bb[3],y)]:[x,y,x,y]}));
+  if(bb)map.fitBounds([[bb[0],bb[1]],[bb[2],bb[3]]],{padding:{top:tb+20,bottom:innerHeight-top+20,left:30,right:30},duration:700,maxZoom:15});
+  depView.querySelectorAll(".dprow").forEach(r=>r.classList.toggle("sel",+r.dataset.ri===ri))}
 function depWalk(m){return Math.max(1,Math.round(m*1.25/80))}
 function depMinTxt(d){return d<=0?"Now":d<60?`${d}<small>min</small>`:clock(DEP_NOW()+d).replace(" ","<small>")+"</small>"}
 const DEP_NOW=()=>bneNow().min;
@@ -2396,12 +2438,12 @@ function depRow(id,x){const now=DEP_NOW(),rt=R[x.ri];const bdg=x.kind==="train"?
   const pl=x.pl?x.pl.replace(/^Platform /,"Platform ").replace(/^Stop /,"Stop "):"";
   return `<div class="dprow ${cls}" data-ri="${x.ri}"><div class="dpb">${bdg}</div><div class="dpd"><b>${esc(cleanHead(TT.cal.hs[x.hi]))}</b><span>${esc(note)}${pl?` · ${esc(pl)}`:""}</span></div><div class="dpm">${cls==="cx"?"<s>"+depMinTxt(Math.max(0,mins))+"</s>":depMinTxt(mins)}</div></div>`}
 // search box at the top of the board: any station or stop by name; picking one opens its board
-function depSearchBox(){if(document.getElementById("dpQ"))return;depView.innerHTML=`<div class="dpsearch"><input id="dpQ" type="search" placeholder="Search a station or stop" autocomplete="off" aria-label="Search a station or stop"><div id="dpRes" role="listbox"></div></div><div id="dpMain"></div>`;
-  const q=document.getElementById("dpQ"),res=document.getElementById("dpRes");
+function depSearchBox(){if(document.getElementById("dpQ"))return;depView.innerHTML=`<div class="dpsearch"><div id="dpGrab" class="dpgrab" role="button" aria-label="Drag to see the map; tap to switch between full and half screen" title="Drag down to see the map"><i></i></div><input id="dpQ" type="search" placeholder="Search a station or stop" autocomplete="off" aria-label="Search a station or stop"><div id="dpRes" role="listbox"></div></div><div id="dpMain"></div>`;
+  depGrab();const q=document.getElementById("dpQ"),res=document.getElementById("dpRes");
   const show=()=>{const v=q.value.trim();if(v.length<2){res.innerHTML="";res.style.display="none";return}
     const hits=searchPlaces(v).filter(e=>e.k==="s"&&ST[e.id]&&ST[e.id][5]&&ST[e.id][5].length).slice(0,8);
     res.style.display="block";res.innerHTML=hits.length?hits.map(e=>`<button data-id="${esc(e.id)}" role="option"><b>${esc(ST[e.id][0])}</b><span>${esc(e.ty)}</span></button>`).join(""):`<div class="dpnone">No station or stop called that.</div>`;
-    res.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{DEP.open=b.dataset.id;q.value="";res.innerHTML="";res.style.display="none";q.blur();depView.scrollTop=0;depMain("Loading departures…");depRefresh(false)})};
+    res.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{DEP.open=b.dataset.id;q.value="";res.innerHTML="";res.style.display="none";q.blur();{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depMain("Loading departures…");depRefresh(false)})};
   q.oninput=show;q.onkeydown=e=>{if(e.key==="Enter"){const f=res.querySelector("[data-id]");if(f)f.click()}if(e.key==="Escape"){q.value="";show()}}}
 function depMain(msg){depSearchBox();document.getElementById("dpMain").innerHTML=`<div class="dpnone">${esc(msg)}</div>`}
 function depKindOk(id){if(DEP.mode==="all")return true;const k=MODE_OF(ST[id][3]);return k===DEP.mode}
@@ -2418,9 +2460,10 @@ async function depRender(){if(!DEP.on)return;await ensureCal();
   if(DEP.open)body=await card(DEP.open,DEP.ll?dist([0,DEP.ll[1],DEP.ll[0]],ST[DEP.open]):null,FAV.stops.includes(DEP.open))+`<div class="dpfoot"><button class="dplink" id="dpMap">Show this stop on the map</button></div>`;
   else{const parts=[];for(const [id,d] of near)parts.push(await card(id,d,false));if(fav.length){parts.push(`<h3 class="dpsec">Saved stops</h3>`);for(const id of fav)parts.push(await card(id,null,true))}
     body=parts.join("")||`<div class="dpnone">No stops within ${DEP_RADIUS} m${DEP.mode!=="all"?" for this mode":""}. Move the map closer to a stop, or turn on My location in UI and settings.</div>`}
-  if(!DEP.on)return;const y=depView.scrollTop;depSearchBox();document.getElementById("dpMain").innerHTML=head+`<div class="dpbody">${body}</div>`;depView.scrollTop=y;
+  if(!DEP.on)return;depSearchBox();const mn=document.getElementById("dpMain"),y=mn.scrollTop;mn.innerHTML=head+`<div class="dpbody">${body}</div>`;mn.scrollTop=y;
   depView.querySelectorAll("[data-dm]").forEach(b=>b.onclick=()=>{DEP.mode=b.dataset.dm;depRender()});
-  depView.querySelectorAll(".dpstop header").forEach(h=>h.onclick=()=>{if(DEP.open)return;DEP.open=h.parentElement.dataset.st;depView.scrollTop=0;depRender()});
+  depView.querySelectorAll(".dprow").forEach(r=>{r.classList.toggle("sel",+r.dataset.ri===DEP.route);r.onclick=()=>depShowRoute(+r.dataset.ri,r.closest(".dpstop").dataset.st)});
+  depView.querySelectorAll(".dpstop header").forEach(h=>h.onclick=()=>{if(DEP.open)return;DEP.open=h.parentElement.dataset.st;{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depRender()});
   const bk=document.getElementById("dpBack");if(bk)bk.onclick=()=>{DEP.open=null;depRender()};
   document.getElementById("dpRef").onclick=()=>depRefresh(true);
   const mp=document.getElementById("dpMap");if(mp)mp.onclick=()=>{const id=DEP.open;depSet(false);openStop(id,true)}}
@@ -2430,16 +2473,29 @@ function depSet(on){DEP.on=on;document.body.classList.toggle("dep",on);depBtn.cl
   try{localStorage.setItem("seqmap_dep",on?"1":"0")}catch(e){}
   clearInterval(DEP.timer);clearInterval(DEP.tick);
   if(on){closePanel();depPlace();DEP.open=null;depView.innerHTML="";depMain("Finding departures near you…");depRefresh(true);DEP.timer=setInterval(()=>{if(!document.hidden)depRefresh(false)},30000);DEP.tick=setInterval(()=>{if(!document.hidden)depRender()},15000)}
-  else{depView.innerHTML="";map.resize()}}
+  else{depView.innerHTML="";DEP.route=null;focusRoutes=null;clearHL();setSel(null);syncVehVis();map.resize()}}
 depBtn.onclick=()=>depSet(!DEP.on);
 addEventListener("resize",()=>{if(DEP.on)depPlace()});
 try{if(localStorage.getItem("seqmap_dep")==="1")depSet(true)}catch(e){}
+// ---------- compass: shows when the map is rotated; tap to turn north back up
+(()=>{const b=document.createElement("button");b.id="northBtn";b.type="button";b.title="Turn north back up";b.setAttribute("aria-label","Turn north back up");
+  b.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3l4 9h-8z" fill="#e11d48"/><path d="M12 21l-4-9h8z" fill="currentColor" opacity=".55"/></svg>';
+  document.body.appendChild(b);
+  const place=()=>{const me=document.getElementById("meBtn");const hd=document.getElementById("top");let t=(hd?Math.round(hd.getBoundingClientRect().bottom):60)+12;
+    if(me&&getComputedStyle(me).display!=="none")t=Math.round(me.getBoundingClientRect().bottom)+10;b.style.top=t+"px"};
+  const upd=()=>{const br=map.getBearing();b.style.display=Math.abs(br)>0.5&&!document.body.classList.contains("dep")?"flex":"none";b.querySelector("svg").style.transform=`rotate(${-br}deg)`;if(b.style.display==="flex")place()};
+  map.on("rotate",upd);addEventListener("resize",upd);b.onclick=()=>map.easeTo({bearing:0,duration:400});upd()})();
 window.__ready=true;window.__map=map;window.__openStop=openStop;window.__setAlerts=l=>{LIVE.alerts=l;updateAlertBtn();pjAlertsChanged();pollCancellations()};window.__setVeh=l=>{LIVE.veh=l.map(v=>{const i=nameIdx[v.r];const d=R[i].d[v.di||0];const sid=d.s[v.k??3],st=ST[sid];return {ri:i,trip:v.trip,dir:v.di||0,stop:sid,fleet:v.fleet||"",start:"",lat:st[1]-0.001,lon:st[2],ts:Date.now()/1000}});LIVE.vehAt=Date.now();LIVE.byTrip=new Map(LIVE.veh.map(v=>[v.trip,v]));drawVehicles()};   // for tests
 })().catch(err=>{console.error(err);const l=document.getElementById("loading");if(l)l.textContent="The map could not load. Please refresh the page.";});
 
+// keep a drop-down menu on screen (iPad portrait: the top bar wraps, so a right-aligned menu can run off the left edge)
+function menuFit(m){if(!m)return;m.style.right="";m.style.left="";m.style.maxHeight="";const r=m.getBoundingClientRect();
+  if(r.left<8)m.style.right=(r.left-8)+"px";else if(r.right>innerWidth-8)m.style.right=(r.right-innerWidth+8)+"px";
+  const r2=m.getBoundingClientRect();m.style.maxHeight=Math.max(200,innerHeight-r2.top-12)+"px";m.style.overflowY="auto"}
+window.menuFit=menuFit;
 // ---------- "More" menu (School routes, On demand, future extras)
 (()=>{const w=document.getElementById("moreWrap"),b=document.getElementById("moreBtn");
-  const set=o=>{w.classList.toggle("open",o);b.setAttribute("aria-expanded",o)};
+  const set=o=>{w.classList.toggle("open",o);b.setAttribute("aria-expanded",o);if(o)menuFit(document.getElementById("moreMenu"))};
   b.onclick=e=>{e.stopPropagation();const bw=document.getElementById("bauWrap");if(bw)bw.classList.remove("open");set(!w.classList.contains("open"))};
   document.getElementById("moreMenu").addEventListener("click",()=>set(false));
   document.addEventListener("click",e=>{if(!w.contains(e.target))set(false)});
