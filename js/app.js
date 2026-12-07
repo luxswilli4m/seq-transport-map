@@ -1003,11 +1003,18 @@ const routeMin=m=>Math.max(1,Math.ceil(m/80));        // 80 m a minute along a r
 const legMin=l=>l.route?routeMin(l.m):walkMin(l.m);
 function nearIdx(d,xy,maxM){const out=[];const gx=Math.floor(xy[0]*98.7),gy=Math.floor(xy[1]*110.6);const r=Math.ceil(maxM/1000);
   for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){const a=d.grid.get((gx+i)+","+(gy+j));if(a)for(const s of a){const m=mDist(xy,d.xy[s]);if(m<=maxM)out.push([s,m])}}return out}
-let RAP_BLK=null;   // Set of "pattern:position" a step-free journey can't board or alight at (lift outages), or null
+// the stops that make up one station: same name (ignoring ", stop A" / ", platform 2" / "bus station"), within 300 m
+function planGroup(k){const s=ST[k];if(!s)return [];const base=n=>n.toLowerCase().replace(/,\s*(stop|platform)\s+\w+$/,"").replace(/\s+(busway |bus |train |ferry )?(station|terminal)$/,"").trim();const b=base(s[0]);if(b.length<3)return [];
+  const out=[];for(const [k2,o] of Object.entries(ST)){if(k2===k||!o[5]||!o[5].length)continue;if(base(o[0])!==b)continue;const m=dist(s,o);if(m<=300)out.push([k2,m])}return out}
+let RAP_BLK=null;
+let RAP_WALK=null;   // {from:Map, to:Map} stop index -> real walking metres to/from a place or address, measured before the search   // Set of "pattern:position" a step-free journey can't board or alight at (lift outages), or null
 function raptor(d,fromKeys,toKeys,t0,maxM,K=5,startM=maxM){const n=d.s.length,INF=1e9;const BL=RAP_BLK;const best=new Float64Array(n).fill(INF);const arr=[],par=[];
   const fromXY=fromKeys.map(epXY),toXY=toKeys.map(epXY);if(startM<=0&&!fromKeys.every(epIsStop))startM=maxM;
-  const start=new Map();if(startM<=0)fromKeys.forEach(k=>{if(d.idx.has(k))start.set(d.idx.get(k),{t:t0,m:0})});else fromXY.forEach(xy=>nearIdx(d,xy,startM).forEach(([s,m])=>{const t=t0+(m<30?0:walkMin(m));if(!start.has(s)||start.get(s).t>t)start.set(s,{t,m})}));
-  const end=new Map();toXY.forEach(xy=>nearIdx(d,xy,maxM).forEach(([s,m])=>{const w=m<30?0:walkMin(m);if(!end.has(s)||end.get(s).w>w)end.set(s,{w,m})}));
+  const start=new Map();if(startM<=0)fromKeys.forEach(k=>{if(d.idx.has(k))start.set(d.idx.get(k),{t:t0,m:0});
+    // a station's own bus and tram stops count as the station (e.g. Pimpama station, stop A), so its buses aren't skipped
+    for(const [g,m] of planGroup(k)){const si=d.idx.get(g);if(si==null)continue;const t=t0+(m<30?0:walkMin(m));if(!start.has(si)||start.get(si).t>t)start.set(si,{t,m})}});else fromXY.forEach(xy=>nearIdx(d,xy,startM).forEach(([s,m])=>{const rw=RAP_WALK&&RAP_WALK.from.get(s);const t=t0+(rw?routeMin(rw):m<30?0:walkMin(m));if(!start.has(s)||start.get(s).t>t)start.set(s,{t,m:rw||m})}));
+  // the walk at the end: real walking distance along streets where it was measured (RAP_WALK), else the straight-line estimate
+  const end=new Map();toXY.forEach(xy=>nearIdx(d,xy,maxM).forEach(([s,m])=>{const rw=RAP_WALK&&RAP_WALK.to.get(s);const w=rw?routeMin(rw):m<30?0:walkMin(m);if(!end.has(s)||end.get(s).w>w)end.set(s,{w,m:rw||m})}));
   arr[0]=new Float64Array(n).fill(INF);par[0]=new Array(n);let marked=new Set();
   for(const [s,v] of start){arr[0][s]=v.t;best[s]=v.t;par[0][s]={type:"start",m:v.m};marked.add(s)}
   let bestT=INF;const res=[];
@@ -1051,6 +1058,14 @@ async function planSearch(){const box=document.getElementById("cnRes");const my=
   const LB=PLAN.noSteps&&dayOff===0?liftBlocks():new Map();let blkSet=null;
   if(LB.size){blkSet=new Set();for(const [sid,b] of LB){const si=d.idx.get(sid);if(si==null)continue;for(const [pi,pos] of d.sp[si]){const p=d.p[pi];if(liftHits(b,p.pl[pos]>=0?(TT.cal.pl||[])[p.pl[pos]]:""))blkSet.add(pi+":"+pos)}}if(!blkSet.size)blkSet=null}
   RAP_BLK=blkSet;   // set for the searches below, cleared after
+  // from or to a place or address: measure the real walk (streets and paths, js/walk.js) to the nearest stops first,
+  // so a stop across a lake or a highway isn't picked because it looks close as the crow flies
+  RAP_WALK={from:new Map(),to:new Map()};
+  const measure=async(key,into)=>{if(epIsStop(key)||typeof walkRoute!=="function")return;const xy=epXY(key);const near=nearIdx(d,xy,maxM).sort((a,b)=>a[1]-b[1]).slice(0,12);
+    box.innerHTML=`<div class="sub">Checking walks to nearby stops…</div>`;
+    await Promise.all(near.map(async([si,m])=>{if(m<60)return;try{const r=await walkRoute(d.xy[si],xy,{noSteps:!!PLAN.noSteps});if(r&&r.m)into.set(si,Math.max(m,r.m))}catch(e){}}))};
+  try{await measure(PLAN.from,RAP_WALK.from);await measure(PLAN.to,RAP_WALK.to)}catch(e){}
+  if(my!==PLAN.seq)return;box.innerHTML=`<div class="sub">Finding connections…</div>`;
   // services leaving from the chosen stop or station itself come first; nearby stops are only used if nothing leaves from there
   const run=startM=>{const o=[];let t=t0;
       // leave at: the next few departures. arrive by: step through the departures before the deadline, keeping those that make it
