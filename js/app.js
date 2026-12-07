@@ -2350,6 +2350,64 @@ let meApply=()=>{};
   // save battery: no GPS while the screen is locked or the page is in the background
   document.addEventListener("visibilitychange",()=>{if(st==="off"||!meOn())return;if(document.hidden)stop();else begin()});
 })();
+// ---------- Departures: a full-screen board of the next services near you (a "next departures" app look).
+// The Departures button on the top bar switches it on; the rest of the map's buttons and layers are hidden
+// until it's switched off again, when everything comes back as it was. Uses the same timetables and live
+// predictions as stop cards. Location comes from the device (if My location is allowed) or the map centre.
+const DEP={dup:new Set(),on:false,ll:null,src:"",stops:[],mode:"all",open:null,timer:null,tick:null,preds:[],liveAt:0};
+const depView=document.createElement("div");depView.id="depView";depView.setAttribute("role","region");depView.setAttribute("aria-label","Departures near you");document.body.appendChild(depView);
+const depBtn=document.getElementById("depBtn");
+const DEP_RADIUS=900,DEP_MAX=10;
+function depPlace(){const t=document.getElementById("titlebar");depView.style.top=Math.round(t.getBoundingClientRect().bottom)+"px"}
+function depWalk(m){return Math.max(1,Math.round(m*1.25/80))}
+function depMinTxt(d){return d<=0?"Now":d<60?`${d}<small>min</small>`:clock(DEP_NOW()+d).replace(" ","<small>")+"</small>"}
+const DEP_NOW=()=>bneNow().min;
+function depNearby(ll){const out=[];for(const [id,s] of Object.entries(ST)){if(!s[5]||!s[5].length)continue;const d=dist([0,ll[1],ll[0]],s);if(d<=DEP_RADIUS)out.push([id,d])}
+  out.sort((a,b)=>a[1]-b[1]);const fav=new Set(FAV.stops);return out.slice(0,DEP_MAX).filter(x=>!fav.has(x[0]))}
+async function depLocate(){if(meOn()&&navigator.geolocation){try{const p=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,maximumAge:60000,timeout:8000}));const ll=[p.coords.longitude,p.coords.latitude];if(inSEQ(ll)){DEP.ll=ll;DEP.src="Near you";return}}catch(e){}}
+  const c=map.getCenter();DEP.ll=[c.lng,c.lat];DEP.src="Near the map centre"}
+// next departures from one stop, as single services: route, destination, minutes, platform
+async function depList(id,n){const s=ST[id];const t=await loadTT(s);const {rows,nowMin}=buildRows(id,t[id]||[]);const out=[];
+  rows.forEach(r=>r.up.forEach(tm=>out.push({ri:r.ri,hi:r.hi,line:r.line,kind:r.kind,t:tm,pl:r.pl[tm]||null})));
+  out.sort((a,b)=>a.t-b.t);return out.filter(x=>x.t-nowMin<=180).slice(0,n)}
+async function depLive(ids){try{const d=await getTrips();const want=new Set(ids);const p=[];const nowS=Date.now()/1000;
+  for(const e of d.entity){const tu=e.tu;if(!tu||!tu.stu)continue;const ri=riOfRoute(tu.trip&&tu.trip.route);if(ri<0)continue;
+    for(const u of tu.stu){if(!want.has(u.stop))continue;const ev=u.dep||u.arr;if(!ev||!ev.time)continue;p.push({ri,stop:u.stop,pred:ev.time,sched:bneMin(ev.time-(ev.delay||0)),delay:ev.delay||0,cx:tu.trip.sr===3||u.sr===1,trip:tu.trip.trip})}}
+  DEP.preds=p;DEP.liveAt=Date.now()}catch(e){}}
+function depMatch(id,x){const ids=new Set([id,...(KIDS[id]||[])]);return DEP.preds.find(p=>ids.has(p.stop)&&(x.kind==="train"?lineAt(p.ri,id)===x.line:p.ri===x.ri)&&p.sched===x.t%1440)}
+function depRow(id,x){const now=DEP_NOW(),rt=R[x.ri];const bdg=x.kind==="train"?lineBadge(x.line):badge(x.ri,rt.t==="tram"?"G:link":rt.n);const m=depMatch(id,x);
+  let mins=x.t-now,cls="sched",note="Scheduled";
+  if(m){if(m.cx){cls="cx";note="Cancelled"}else{mins=Math.round((m.pred-Date.now()/1000)/60);const late=Math.round(m.delay/60);cls=late>=2?"late":"live";note=late>=2?`${late} min late`:late<=-1?`${-late} min early`:"On time";const fl=fleetOf(m.trip);if(fl&&rt.t!=="train")note+=` · ${fleetWord(x.ri)} ${fl}`}}
+  const pl=x.pl?x.pl.replace(/^Platform /,"Platform ").replace(/^Stop /,"Stop "):"";
+  return `<div class="dprow ${cls}" data-ri="${x.ri}"><div class="dpb">${bdg}</div><div class="dpd"><b>${esc(cleanHead(TT.cal.hs[x.hi]))}</b><span>${esc(note)}${pl?` · ${esc(pl)}`:""}</span></div><div class="dpm">${cls==="cx"?"<s>"+depMinTxt(Math.max(0,mins))+"</s>":depMinTxt(mins)}</div></div>`}
+function depKindOk(id){if(DEP.mode==="all")return true;const k=MODE_OF(ST[id][3]);return k===DEP.mode}
+async function depRender(){if(!DEP.on)return;await ensureCal();
+  const fav=FAV.stops.filter(id=>ST[id]&&depKindOk(id)),near=DEP.stops.filter(([id])=>depKindOk(id));
+  const head=`<div class="dphead"><div><h2>${DEP.open?esc(shortName(ST[DEP.open][0])):"Departures"}</h2><div class="dpsub">${DEP.open?`<button class="dplink" id="dpBack">‹ All nearby</button>`:esc(DEP.src)}${DEP.liveAt?` · live ${new Date(DEP.liveAt).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour:"numeric",minute:"2-digit"})}`:""}</div></div><button class="dpref" id="dpRef" title="Refresh" aria-label="Refresh">↻</button></div>`+
+    (DEP.open?"":`<div class="dpmodes">${[["all","All"],["train","Train"],["bus","Bus"],["tram","G:link"],["ferry","Ferry"]].map(([k,t])=>`<button data-dm="${k}" class="${DEP.mode===k?"on":""}">${t}</button>`).join("")}</div>`);
+  const card=async(id,d,isFav)=>{const list=await depList(id,DEP.open?20:4);const s=ST[id];
+    return `<section class="dpstop" data-st="${id}"><header><b>${isFav?"★ ":""}${esc(shortName(s[0]))}${DEP.dup.has(shortName(s[0]))?` <em>${MODE_LBL[MODE_OF(s[3])]}</em>`:""}</b><span>${d!=null?`${Math.round(d/10)*10} m · ${depWalk(d)} min walk`:isFav?"Saved stop":""}</span></header>${list.length?list.map(x=>depRow(id,x)).join(""):`<div class="dpnone">No more departures in the next 3 hours.</div>`}</section>`};
+  {const c={};[...fav,...near.map(x=>x[0])].forEach(id=>{const n=shortName(ST[id][0]);c[n]=(c[n]||0)+1});DEP.dup=new Set(Object.keys(c).filter(k=>c[k]>1))}
+  let body;
+  if(DEP.open)body=await card(DEP.open,(DEP.stops.find(x=>x[0]===DEP.open)||[])[1],FAV.stops.includes(DEP.open))+`<div class="dpfoot"><button class="dplink" id="dpMap">Show this stop on the map</button></div>`;
+  else{const parts=[];for(const id of fav)parts.push(await card(id,null,true));for(const [id,d] of near)parts.push(await card(id,d,false));
+    body=parts.join("")||`<div class="dpnone">No stops within ${DEP_RADIUS} m${DEP.mode!=="all"?" for this mode":""}. Move the map closer to a stop, or turn on My location in UI and settings.</div>`}
+  if(!DEP.on)return;const y=depView.scrollTop;depView.innerHTML=head+`<div class="dpbody">${body}</div>`;depView.scrollTop=y;
+  depView.querySelectorAll("[data-dm]").forEach(b=>b.onclick=()=>{DEP.mode=b.dataset.dm;depRender()});
+  depView.querySelectorAll(".dpstop header").forEach(h=>h.onclick=()=>{if(DEP.open)return;DEP.open=h.parentElement.dataset.st;depView.scrollTop=0;depRender()});
+  const bk=document.getElementById("dpBack");if(bk)bk.onclick=()=>{DEP.open=null;depRender()};
+  document.getElementById("dpRef").onclick=()=>depRefresh(true);
+  const mp=document.getElementById("dpMap");if(mp)mp.onclick=()=>{const id=DEP.open;depSet(false);openStop(id,true)}}
+async function depRefresh(relocate){if(relocate||!DEP.ll){await depLocate();DEP.stops=depNearby(DEP.ll)}
+  const ids=[...FAV.stops,...DEP.stops.map(x=>x[0])].flatMap(id=>[id,...(KIDS[id]||[])]);await depLive(ids);depRender()}
+function depSet(on){DEP.on=on;document.body.classList.toggle("dep",on);depBtn.classList.toggle("on",on);depBtn.setAttribute("aria-pressed",on);depBtn.textContent=on?"Back to map":"Departures";
+  try{localStorage.setItem("seqmap_dep",on?"1":"0")}catch(e){}
+  clearInterval(DEP.timer);clearInterval(DEP.tick);
+  if(on){closePanel();depPlace();DEP.open=null;depView.innerHTML=`<div class="dpnone">Finding departures near you…</div>`;depRefresh(true);DEP.timer=setInterval(()=>{if(!document.hidden)depRefresh(false)},30000);DEP.tick=setInterval(()=>{if(!document.hidden)depRender()},15000)}
+  else{depView.innerHTML="";map.resize()}}
+depBtn.onclick=()=>depSet(!DEP.on);
+addEventListener("resize",()=>{if(DEP.on)depPlace()});
+try{if(localStorage.getItem("seqmap_dep")==="1")depSet(true)}catch(e){}
 window.__ready=true;window.__map=map;window.__openStop=openStop;window.__setAlerts=l=>{LIVE.alerts=l;updateAlertBtn();pjAlertsChanged();pollCancellations()};window.__setVeh=l=>{LIVE.veh=l.map(v=>{const i=nameIdx[v.r];const d=R[i].d[v.di||0];const sid=d.s[v.k??3],st=ST[sid];return {ri:i,trip:v.trip,dir:v.di||0,stop:sid,fleet:v.fleet||"",start:"",lat:st[1]-0.001,lon:st[2],ts:Date.now()/1000}});LIVE.vehAt=Date.now();LIVE.byTrip=new Map(LIVE.veh.map(v=>[v.trip,v]));drawVehicles()};   // for tests
 })().catch(err=>{console.error(err);const l=document.getElementById("loading");if(l)l.textContent="The map could not load. Please refresh the page.";});
 
