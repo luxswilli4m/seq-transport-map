@@ -193,8 +193,11 @@ function showUISettings(){const v=Math.round(parseFloat(getComputedStyle(documen
   openPanel("UI and settings","Saved on this device",`<div class="uil">Mode</div><div class="uiseg"><button data-th="light">☀︎ Light</button><button data-th="dark">☾ Dark</button></div>
     <div class="uil">Transparency <span id="uiTaV">${v}%</span></div><input type="range" id="uiTa" min="0" max="80" step="5" value="${v}" aria-label="Card transparency">
     <div class="uin">Makes the cards, buttons and top bar see-through so more of the map shows.</div>
+    <div class="uil">My location</div><label class="mlon"><input type="checkbox" id="uiMe"${meOn()?" checked":""}> Show the My location button</label>
+    <div class="uin">Adds a button under the top bar that shows where you are as a blue dot and can follow you as you move. Your location stays on this device and is never sent anywhere. Safari asks permission the first time.</div>
     <div class="uil">My layers</div><label class="mlon"><input type="checkbox" id="uiMl"${mlOn()?" checked":""}> Show the My layers drawing tools</label>
     <div class="uin">Adds My layers to More, a My layers ▾ button beside the main layers and Copy to My layers on on-demand cards, for drawing your own areas, lines and points and sharing them as files. Turning it off also hides your drawings from the map; they stay saved on this device for when you turn it back on.</div>`,{view:"uiset"});
+  document.getElementById("uiMe").onchange=e=>{try{localStorage.setItem("seqmap_locbtn",e.target.checked?"1":"0")}catch(x){}meApply()};
   document.getElementById("uiMl").onchange=e=>{try{localStorage.setItem("seqmap_mltools",e.target.checked?"1":"0")}catch(x){}mlApplyOn()};
   const seg=()=>pB.querySelectorAll("[data-th]").forEach(x=>x.classList.toggle("on",x.dataset.th===theme));seg();
   pB.querySelectorAll("[data-th]").forEach(x=>x.onclick=()=>{if(x.dataset.th!==theme)document.getElementById("themeBtn").click();seg()});
@@ -2275,6 +2278,73 @@ document.addEventListener("focusin",e=>{if(e.target.matches&&e.target.matches("i
 (()=>{let t=null;const fix=()=>{clearTimeout(t);t=setTimeout(()=>{if(kbLift())return;if(window.scrollY||window.scrollX||document.documentElement.scrollTop||document.body.scrollTop){window.scrollTo(0,0);document.documentElement.scrollTop=0;document.body.scrollTop=0}map.resize()},120)};
   if(window.visualViewport){visualViewport.addEventListener("resize",fix);visualViewport.addEventListener("scroll",fix)}
   addEventListener("orientationchange",fix);document.addEventListener("focusout",e=>{if(e.target.matches&&e.target.matches("input,textarea,select"))fix()});addEventListener("pageshow",fix)})();
+function meOn(){try{return localStorage.getItem("seqmap_locbtn")!=="0"}catch(e){return true}}
+let meApply=()=>{};
+// ---------- Find me: live location dot (position stays on this device; nothing is sent anywhere)
+// The button can be switched off in UI and settings (on unless switched off); off also stops GPS and removes the dot.
+(()=>{
+  if(!("geolocation" in navigator)){meApply=()=>{};return}
+  const B=[151.4,-28.9,154.3,-25.6];                       // same area as the map's maxBounds
+  const inArea=p=>p[0]>=B[0]&&p[0]<=B[2]&&p[1]>=B[1]&&p[1]<=B[3];
+  const OPTS={enableHighAccuracy:true,maximumAge:5000,timeout:20000};
+  let st="off",wid=null,last=null,first=true,toastT=null;    // st: off | wait | follow | free
+
+  const css=document.createElement("style");
+  css.textContent=
+   "#meBtn{position:fixed;right:12px;z-index:25;width:44px;height:44px;border-radius:50%;border:1px solid rgba(0,0,0,.3);background:#1b2433;color:#fff;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent}"+
+   "body.light #meBtn{background:#fff;color:#1b2433}"+
+   "#meBtn.free,body.light #meBtn.free{color:#2563eb}#meBtn.follow,body.light #meBtn.follow{background:#2563eb;color:#fff;border-color:#1d4ed8}"+
+   "#meBtn.wait svg{animation:mePulse 1s ease-in-out infinite}@keyframes mePulse{50%{opacity:.3}}"+
+   "#meToast{position:fixed;right:64px;z-index:25;max-width:min(300px,68vw);padding:8px 10px;border-radius:8px;background:#1b2433;color:#fff;font:13px/1.35 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35);display:none}";
+  document.head.appendChild(css);
+
+  const btn=document.createElement("button");btn.id="meBtn";btn.type="button";
+  btn.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
+  const toast=document.createElement("div");toast.id="meToast";toast.setAttribute("role","status");
+  document.body.append(btn,toast);
+
+  // sit just under the whole header (#top: title bar, search boxes and layer buttons), on the right, and follow its height
+  const place=()=>{const hd=document.getElementById("top")||document.getElementById("titlebar");const t=(hd?Math.round(hd.getBoundingClientRect().bottom):60)+12;btn.style.top=t+"px";toast.style.top=t+"px"};
+  place();setTimeout(place,600);addEventListener("resize",place);addEventListener("orientationchange",()=>setTimeout(place,300));
+  const hdr=document.getElementById("top");if(hdr&&window.ResizeObserver)new ResizeObserver(place).observe(hdr);
+
+  const say=(msg,ms)=>{toast.textContent=msg;toast.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>{toast.style.display="none"},ms||7000)};
+  const LBL={off:"Show my location",wait:"Finding your location… tap to cancel",follow:"Following your location. Tap to turn off",free:"Tap to re-centre on your location"};
+  function setState(s){st=s;btn.className=s==="off"?"":s;btn.title=btn.ariaLabel=LBL[s];btn.setAttribute("aria-label",LBL[s])}
+  setState("off");
+
+  // the dot and its accuracy circle (kept in L so a light/dark switch doesn't remove them)
+  map.addSource("me",{type:"geojson",data:FC([])});
+  map.addLayer({id:"me-acc",type:"circle",source:"me",paint:{"circle-color":"#2563eb","circle-opacity":.12,"circle-stroke-color":"#2563eb","circle-stroke-opacity":.35,"circle-stroke-width":1,
+    "circle-radius":["interpolate",["exponential",2],["zoom"],0,["get","r0"],24,["*",["get","r0"],16777216]]}});
+  map.addLayer({id:"me-dot",type:"circle",source:"me",paint:{"circle-color":"#2563eb","circle-radius":["interpolate",["linear"],["zoom"],8,6,16,9],"circle-stroke-color":"#ffffff","circle-stroke-width":3}});
+  L.push("me-acc","me-dot");
+
+  function centre(){if(!last||!inArea(last))return;map.easeTo({center:last,zoom:first?Math.max(map.getZoom(),15):map.getZoom(),duration:600});first=false}
+  function ok(p){const c=p.coords,ll=[c.longitude,c.latitude];last=ll;
+    // metres to pixels at zoom 0 (512 px world), so the circle scales with zoom; skip it when the fix is very rough
+    const r0=c.accuracy&&c.accuracy<2000?c.accuracy/(78271.517*Math.cos(c.latitude*Math.PI/180)):0;
+    map.getSource("me").setData(FC([{type:"Feature",properties:{r0},geometry:{type:"Point",coordinates:ll}}]));
+    if(!inArea(ll)){if(st==="wait"||st==="follow"){setState("free");say("You're outside the map area (South East Queensland).")}return}
+    if(st==="wait"){setState("follow");first=true;centre()}else if(st==="follow")centre()}
+  function fail(e){
+    if(e.code===1){stop();setState("off");
+      say(window.isSecureContext?"Location is blocked. On an iPad: Settings > Privacy & Security > Location Services > Safari Websites > While Using, then reload this page.":"Location only works on a secure (https) page.",12000)}
+    else say("Can't work out your location right now. Check you have signal; it will keep trying.",6000)}
+  const begin=()=>{if(wid===null)wid=navigator.geolocation.watchPosition(ok,fail,OPTS)};
+  const stop=()=>{if(wid!==null){navigator.geolocation.clearWatch(wid);wid=null}};
+
+  btn.onclick=()=>{
+    if(st==="off"){first=true;setState("wait");begin()}
+    else if(st==="free"){setState("follow");first=false;centre()}
+    else{stop();setState("off");last=null;map.getSource("me").setData(FC([]))}};
+  meApply=()=>{const on=meOn();btn.style.display=on?"":"none";if(!on){stop();setState("off");last=null;map.getSource("me").setData(FC([]));toast.style.display="none"}};
+  meApply();
+  // dragging or zooming the map yourself stops following; the dot keeps updating
+  map.on("movestart",e=>{if(st==="follow"&&e.originalEvent)setState("free")});
+  // save battery: no GPS while the screen is locked or the page is in the background
+  document.addEventListener("visibilitychange",()=>{if(st==="off"||!meOn())return;if(document.hidden)stop();else begin()});
+})();
 window.__ready=true;window.__map=map;window.__openStop=openStop;window.__setAlerts=l=>{LIVE.alerts=l;updateAlertBtn();pjAlertsChanged();pollCancellations()};window.__setVeh=l=>{LIVE.veh=l.map(v=>{const i=nameIdx[v.r];const d=R[i].d[v.di||0];const sid=d.s[v.k??3],st=ST[sid];return {ri:i,trip:v.trip,dir:v.di||0,stop:sid,fleet:v.fleet||"",start:"",lat:st[1]-0.001,lon:st[2],ts:Date.now()/1000}});LIVE.vehAt=Date.now();LIVE.byTrip=new Map(LIVE.veh.map(v=>[v.trip,v]));drawVehicles()};   // for tests
 })().catch(err=>{console.error(err);const l=document.getElementById("loading");if(l)l.textContent="The map could not load. Please refresh the page.";});
 
