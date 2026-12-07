@@ -187,11 +187,11 @@ function applyThemePaint(){const T=THEME[theme];
   [["dots","line-color",T.dots],["loop","line-color",T.dots],["chev-line","line-color",T.chevLine],["tram-case","line-color",T.casing],["train-case","line-color",T.casing],["bw-case","line-color",T.casing],
    ["zlabels","text-color",T.zoneText],["zlabels","text-halo-color",T.zoneHalo],["stops","circle-stroke-color",T.stopStroke],["ferry-pt","circle-stroke-color",T.stopStroke],["busway-lbl","text-color",T.lblText],["busway-lbl","text-halo-color",T.lblHalo],["train-lbl","text-color",T.lblText],["train-lbl","text-halo-color",T.lblHalo],["busstn-lbl","text-color",T.lblText],["busstn-lbl","text-halo-color",T.lblHalo]].forEach(([l,p,v])=>map.setPaintProperty(l,p,v))}
 // More ▾ → UI and settings: light / dark and card transparency (saved on this device); Legend/information opens the info box
-const setTa=v=>{v=Math.max(0,Math.min(80,+v||0));document.documentElement.style.setProperty("--ta",(v/100).toFixed(2));document.documentElement.classList.toggle("see",v>0);try{localStorage.setItem("seqmap_ta",v)}catch(e){}return v};
+const setTa=v=>{v=Math.max(0,Math.min(95,+v||0));document.documentElement.style.setProperty("--ta",(v/100).toFixed(2));document.documentElement.classList.toggle("see",v>0);try{localStorage.setItem("seqmap_ta",v)}catch(e){}return v};
 try{setTa(+localStorage.getItem("seqmap_ta")||0)}catch(e){}
 function showUISettings(){const v=Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ta")||0)*100)||0;
   openPanel("UI and settings","Saved on this device",`<div class="uil">Mode</div><div class="uiseg"><button data-th="light">☀︎ Light</button><button data-th="dark">☾ Dark</button></div>
-    <div class="uil">Transparency <span id="uiTaV">${v}%</span></div><input type="range" id="uiTa" min="0" max="80" step="5" value="${v}" aria-label="Card transparency">
+    <div class="uil">Transparency <span id="uiTaV">${v}%</span></div><input type="range" id="uiTa" min="0" max="95" step="5" value="${v}" aria-label="Card transparency">
     <div class="uin">Makes the cards, buttons and top bar see-through so more of the map shows.</div>
     <div class="uil">My location</div><label class="mlon"><input type="checkbox" id="uiMe"${meOn()?" checked":""}> Show the My location button</label>
     <label class="mlon"><input type="checkbox" id="uiMeStart"${meStart()?" checked":""}${meOn()?"":" disabled"}> Zoom to my location when the map opens</label>
@@ -2413,17 +2413,23 @@ function depPlace(){const tb=depTB()+(isPhone()?0:8),max=innerHeight-150;const d
 function depPos(top){depView.style.top="auto";depView.style.height=(innerHeight-top-depGap())+"px"}
 function depSheet(frac){DEP.sheet=frac;try{localStorage.setItem("seqmap_depsheet",String(frac))}catch(e){}depPlace()}
 try{const v=parseFloat(localStorage.getItem("seqmap_depsheet"));if(isFinite(v))DEP.sheet=v}catch(e){}
-function depGrab(){const g=document.getElementById("dpGrab");if(!g||g._w)return;g._w=1;let y0=0,t0=0,drag=false;
-  g.addEventListener("pointerdown",e=>{drag=true;y0=e.clientY;t0=depView.getBoundingClientRect().top;g.setPointerCapture(e.pointerId);depView.style.transition="none";e.preventDefault()});
+function depGrab(){["dpGrab","dpHead"].forEach(id=>depDragOn(document.getElementById(id)))}
+// the handle and the title row both drag the board (buttons and links in the title row still work as buttons)
+function depDragOn(g){if(!g||g._w)return;g._w=1;let y0=0,t0=0,drag=false;
+  g.addEventListener("pointerdown",e=>{if(e.target.closest("button,a,input"))return;drag=true;y0=e.clientY;t0=depView.getBoundingClientRect().top;g.setPointerCapture(e.pointerId);depView.style.transition="none";e.preventDefault()});
   g.addEventListener("pointermove",e=>{if(!drag)return;const tb=depTB()+(isPhone()?0:8),top=Math.max(tb,Math.min(innerHeight-150,t0+e.clientY-y0));depPos(top);depView.classList.toggle("dpsheet",top>tb+4)});
   const end=e=>{if(!drag)return;drag=false;depView.style.transition="";const tb=depTB()+(isPhone()?0:8);let top=depView.getBoundingClientRect().top;
     if(Math.abs(e.clientY-y0)<6){top=top>tb+4?tb:tb+(innerHeight-tb)*0.5}   // a tap toggles full / half
     if(top-tb<40)top=tb;depSheet((top-tb)/(innerHeight-tb))};
   g.addEventListener("pointerup",end);g.addEventListener("pointercancel",end)}
-function depShowRoute(ri,stopId){DEP.route=ri;clearHL();focusRoutes=new Set([ri]);drawPaths([ri]);setSel(stopId);syncVehVis();
+function depShowRoute(ri,stopId,hi){DEP.route=ri;clearHL();focusRoutes=new Set([ri]);const r=R[ri];
+  let di=r.d.length>1&&hi!=null?dirByHead(ri,TT.cal.hs[hi],stopId):0;if(di<0)di=Math.max(0,r.d.findIndex(d=>d.s.includes(stopId)||(KIDS[stopId]||[]).some(k=>d.s.includes(k))));
+  const p=path(ri,di);map.getSource("hl").setData(FC([{type:"Feature",properties:{c:r.c,ri,mode:"route"},geometry:{type:"LineString",coordinates:p}}]));
+  const s=ST[stopId];const j=s?nearestIdx(p,s[2],s[1]):0;const leg=j>0?p.slice(j):p;webLegs=leg.length>1?[leg]:[];placeArrows();routeStops(ri,di);setSel(stopId);syncVehVis();
   if(DEP.sheet==null||DEP.sheet<0.2)depSheet(0.5);
-  const tb=depTB(),top=depView.getBoundingClientRect().top;let bb=null;R[ri].d.forEach((d,di)=>path(ri,di).forEach(([x,y])=>{bb=bb?[Math.min(bb[0],x),Math.min(bb[1],y),Math.max(bb[2],x),Math.max(bb[3],y)]:[x,y,x,y]}));
-  if(bb)map.fitBounds([[bb[0],bb[1]],[bb[2],bb[3]]],{padding:{top:tb+20,bottom:innerHeight-top+20,left:30,right:30},duration:700,maxZoom:15});
+  const tb=depTB(),vr=depView.getBoundingClientRect();let bb=null;p.forEach(([x,y])=>{bb=bb?[Math.min(bb[0],x),Math.min(bb[1],y),Math.max(bb[2],x),Math.max(bb[3],y)]:[x,y,x,y]});
+  const side=!isPhone()&&innerWidth>900;   // card on the left: keep the route to its right; phone/portrait: above the sheet
+  if(bb)map.fitBounds([[bb[0],bb[1]],[bb[2],bb[3]]],{padding:side?{top:tb+20,bottom:30,left:vr.right+20,right:40}:{top:tb+20,bottom:innerHeight-vr.top+20,left:30,right:30},duration:700,maxZoom:15});
   depView.querySelectorAll(".dprow").forEach(r=>r.classList.toggle("sel",+r.dataset.ri===ri))}
 function depWalk(m){return Math.max(1,Math.round(m*1.25/80))}
 function depMinTxt(d){return d<=0?"Now":d<60?`${d}<small>min</small>`:clock(DEP_NOW()+d).replace(" ","<small>")+"</small>"}
@@ -2445,9 +2451,9 @@ function depRow(id,x){const now=DEP_NOW(),rt=R[x.ri];const bdg=x.kind==="train"?
   let mins=x.t-now,cls="sched",note="Scheduled";
   if(m){if(m.cx){cls="cx";note="Cancelled"}else{mins=Math.round((m.pred-Date.now()/1000)/60);const late=Math.round(m.delay/60);cls=late>=2?"late":"live";note=late>=2?`${late} min late`:late<=-1?`${-late} min early`:"On time";const fl=fleetOf(m.trip);if(fl&&rt.t!=="train")note+=` · ${fleetWord(x.ri)} ${fl}`}}
   const pl=x.pl?x.pl.replace(/^Platform /,"Platform ").replace(/^Stop /,"Stop "):"";
-  return `<div class="dprow ${cls}" data-ri="${x.ri}"><div class="dpb">${bdg}</div><div class="dpd"><b>${esc(cleanHead(TT.cal.hs[x.hi]))}</b><span>${esc(note)}${pl?` · ${esc(pl)}`:""}</span></div><div class="dpm">${cls==="cx"?"<s>"+depMinTxt(Math.max(0,mins))+"</s>":depMinTxt(mins)}</div></div>`}
+  return `<div class="dprow ${cls}" data-ri="${x.ri}" data-hi="${x.hi}"><div class="dpb">${bdg}</div><div class="dpd"><b>${esc(cleanHead(TT.cal.hs[x.hi]))}</b><span>${esc(note)}${pl?` · ${esc(pl)}`:""}</span></div><div class="dpm">${cls==="cx"?"<s>"+depMinTxt(Math.max(0,mins))+"</s>":depMinTxt(mins)}</div></div>`}
 // search box at the top of the board: any station or stop by name; picking one opens its board
-function depSearchBox(){if(document.getElementById("dpQ"))return;depView.innerHTML=`<div class="dpsearch"><div id="dpGrab" class="dpgrab" role="button" aria-label="Drag to see the map; tap to switch between full and half screen" title="Drag down to see the map"><i></i></div><input id="dpQ" type="search" placeholder="Search a station or stop" autocomplete="off" aria-label="Search a station or stop"><div id="dpRes" role="listbox"></div></div><div id="dpMain"></div>`;
+function depSearchBox(){if(document.getElementById("dpQ"))return;depView.innerHTML=`<div id="dpGrab" class="dpgrab" role="button" aria-label="Drag to resize; tap to switch between full and half height" title="Drag to resize"><i></i></div><div id="dpHead" class="dpheadw"></div><div class="dpsearch"><input id="dpQ" type="search" placeholder="Search a station or stop" autocomplete="off" aria-label="Search a station or stop"><div id="dpRes" role="listbox"></div></div><div id="dpMain"></div>`;
   depGrab();const q=document.getElementById("dpQ"),res=document.getElementById("dpRes");
   const show=()=>{const v=q.value.trim();if(v.length<2){res.innerHTML="";res.style.display="none";return}
     const hits=searchPlaces(v).filter(e=>e.k==="s"&&ST[e.id]&&ST[e.id][5]&&ST[e.id][5].length).slice(0,8);
@@ -2459,13 +2465,31 @@ function depSearchBox(){if(document.getElementById("dpQ"))return;depView.innerHT
     draw([]);const my=show.n=(show.n||0)+1;cnSuggest(v).then(r=>{if(my===show.n&&q.value.trim()===v)draw(r.filter(x=>x.g!=="Stations and stops").slice(0,6))}).catch(()=>{})};
   q.oninput=show;q.onkeydown=e=>{if(e.key==="Enter"){const f=res.querySelector("[data-id]");if(f)f.click()}if(e.key==="Escape"){q.value="";show()}}}
 function depMain(msg){depSearchBox();document.getElementById("dpMain").innerHTML=`<div class="dpnone">${esc(msg)}</div>`}
+// a stop with nothing in the next 3 hours: when the next service is, and when the last one was today
+async function depQuiet(id){const s=ST[id];const t=await loadTT(s);const ents=t[id]||[];
+  if(!ents.length){let d=null;try{d=await planData(bneNow().ymd)}catch(e){}const si=d&&d.idx.get(id);
+    if(si==null)return `<div class="dpnone">No timetabled services stop here today.</div>`;const nowM=bneNow().min;let last=null,next=null;
+    for(const [pi,pos] of d.sp[si]){const p=d.p[pi];for(const tt of p.tt){const t=tt[pos];if(t<nowM){if(!last||t>last.t)last={t,p}}else if(!next||t<next.t)next={t,p}}}
+    const lb=x=>`${esc(R[x.p.r]?R[x.p.r].n:"")} to ${esc(cleanHead(TT.cal.hs[x.p.h]))}`;
+    return `<div class="dpquiet"><div>Set-down only: buses drop off here but don't pick up.</div>${next?`<div><b>Next drop-off:</b> ${clock(next.t)} · ${lb(next)}</div>`:`<div><b>Next drop-off:</b> none later today</div>`}${last?`<div><b>Last drop-off:</b> ${clock(last.t)} · ${lb(last)}</div>`:""}</div>`}
+  const now=bneNow(),today={ymd:now.ymd,dow:now.dow},tom=shiftDay(now.ymd,now.dow,1),yest=shiftDay(now.ymd,now.dow,-1);let last=-1,lastE=null,next=1e9,nextE=null,tmr=1e9,tmrE=null;
+  for(const e of ents){const si=e[2];let k0=e[3]<0?4:3,acc=0;const times=[];for(let k=k0;k<e.length;k++){acc+=e[k];times.push(acc)}
+    const on=svcOn(si,today),onY=svcOn(si,yest),onT=svcOn(si,tom);
+    for(const tm of times){const tt=[];if(on)tt.push(tm);if(onY&&tm>=1440)tt.push(tm-1440);
+      for(const x of tt){if(x<now.min&&x>last){last=x;lastE=e}if(x>=now.min&&x<next){next=x;nextE=e}}
+      if(onT&&tm<tmr){tmr=tm;tmrE=e}}}
+  const lbl=e=>{const r=R[e[0]];return `${esc(r.t==="train"?(lineAt(e[0],id)||r.n):r.n)} to ${esc(cleanHead(TT.cal.hs[e[1]]))}`};
+  const parts=[];
+  if(nextE)parts.push(`<b>Next:</b> ${clock(next)} today · ${lbl(nextE)}`);else if(tmrE)parts.push(`<b>Next:</b> ${clock(tmr)} tomorrow · ${lbl(tmrE)}`);else parts.push(`<b>Next:</b> none in the current timetable`);
+  if(lastE)parts.push(`<b>Last today:</b> ${clock(last)} · ${lbl(lastE)}`);
+  return `<div class="dpquiet">${parts.map(x=>`<div>${x}</div>`).join("")}</div>`}
 function depKindOk(id){if(DEP.mode==="all")return true;const k=MODE_OF(ST[id][3]);return k===DEP.mode}
 async function depRender(){if(!DEP.on)return;await ensureCal();
   const near=DEP.stops.filter(([id])=>depKindOk(id)),nearSet=new Set(near.map(x=>x[0])),fav=FAV.stops.filter(id=>ST[id]&&depKindOk(id)&&!nearSet.has(id));
-  const head=`<div class="dphead"><div><h2>${DEP.open?esc(shortName(ST[DEP.open][0])):"Departures"}</h2><div class="dpsub">${DEP.open?`<button class="dplink" id="dpBack">‹ All nearby</button>`:esc(DEP.src)}${DEP.liveAt?` · live ${new Date(DEP.liveAt).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour:"numeric",minute:"2-digit"})}`:""}</div></div><button class="dpref" id="dpRef" title="Refresh" aria-label="Refresh">↻</button></div>`+
-    (DEP.open?"":`<div class="dpmodes">${[["all","All"],["train","Train"],["bus","Bus"],["tram","G:link"],["ferry","Ferry"]].map(([k,t])=>`<button data-dm="${k}" class="${DEP.mode===k?"on":""}">${t}</button>`).join("")}</div>`);
-  const card=async(id,d,isFav)=>{const list=await depList(id,DEP.open?20:4);const s=ST[id];if(!list.length&&!DEP.open&&!isFav)return "";   // nearby stops with nothing leaving soon are left out
-    return `<section class="dpstop" data-st="${id}"><header><b>${FAV.stops.includes(id)?"★ ":""}${esc(shortName(s[0]))}${DEP.dup.has(shortName(s[0]))?` <em>${DEP.dupMode.has(shortName(s[0]))?MODE_LBL[MODE_OF(s[3])]:list.length?"towards "+esc(cleanHead(TT.cal.hs[list[0].hi])):""}</em>`:""}</b><span>${d!=null&&d<2500?`${Math.round(d/10)*10} m · ${depWalk(d)} min walk`:d!=null?`${(d/1000).toFixed(d<10000?1:0)} km away`:isFav?"Saved stop":""}</span></header>${list.length?list.map(x=>depRow(id,x)).join(""):`<div class="dpnone">No more departures in the next 3 hours.</div>`}</section>`};
+  const top=`<div class="dphead"><div><h2>${DEP.open?esc(shortName(ST[DEP.open][0])):"Departures"}</h2><div class="dpsub">${DEP.open?`<button class="dplink" id="dpBack">‹ All nearby</button>`:esc(DEP.src)}${DEP.liveAt?` · live ${new Date(DEP.liveAt).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour:"numeric",minute:"2-digit"})}`:""}</div></div><button class="dpref" id="dpRef" title="Refresh" aria-label="Refresh">↻</button></div>`;
+  const head=(DEP.open?"":`<div class="dpmodes">${[["all","All"],["train","Train"],["bus","Bus"],["tram","G:link"],["ferry","Ferry"]].map(([k,t])=>`<button data-dm="${k}" class="${DEP.mode===k?"on":""}">${t}</button>`).join("")}</div>`);
+  const card=async(id,d,isFav)=>{const list=await depList(id,DEP.open?20:4);const s=ST[id];
+    return `<section class="dpstop" data-st="${id}"><header><b>${FAV.stops.includes(id)?"★ ":""}${esc(shortName(s[0]))}${DEP.dup.has(shortName(s[0]))?` <em>${DEP.dupMode.has(shortName(s[0]))?MODE_LBL[MODE_OF(s[3])]:list.length?"towards "+esc(cleanHead(TT.cal.hs[list[0].hi])):""}</em>`:""}</b><span>${d!=null&&d<2500?`${Math.round(d/10)*10} m · ${depWalk(d)} min walk`:d!=null?`${(d/1000).toFixed(d<10000?1:0)} km away`:isFav?"Saved stop":""}</span></header>${list.length?list.map(x=>depRow(id,x)).join(""):await depQuiet(id)}</section>`};
   {const c={};[...fav,...near.map(x=>x[0])].forEach(id=>{const n=shortName(ST[id][0]);c[n]=(c[n]||0)+1});DEP.dup=new Set(Object.keys(c).filter(k=>c[k]>1));
     // same name, different modes (a station's trains and buses) -> label by mode; same name, same mode (opposite stops) -> by direction
     const md={};[...fav,...near.map(x=>x[0])].forEach(id=>{const n=shortName(ST[id][0]);(md[n]=md[n]||new Set()).add(MODE_OF(ST[id][3]))});DEP.dupMode=new Set(Object.keys(md).filter(k=>md[k].size>1))}
@@ -2473,9 +2497,9 @@ async function depRender(){if(!DEP.on)return;await ensureCal();
   if(DEP.open)body=await card(DEP.open,DEP.ll?dist([0,DEP.ll[1],DEP.ll[0]],ST[DEP.open]):null,FAV.stops.includes(DEP.open))+`<div class="dpfoot"><button class="dplink" id="dpMap">Show this stop on the map</button></div>`;
   else{const parts=[];for(const [id,d] of near)parts.push(await card(id,d,false));if(fav.length){parts.push(`<h3 class="dpsec">Saved stops</h3>`);for(const id of fav)parts.push(await card(id,null,true))}
     body=parts.join("")||`<div class="dpnone">No stops within ${DEP_RADIUS} m${DEP.mode!=="all"?" for this mode":""}. Move the map closer to a stop, or turn on My location in UI and settings.</div>`}
-  if(!DEP.on)return;depSearchBox();const mn=document.getElementById("dpMain"),y=mn.scrollTop;mn.innerHTML=head+`<div class="dpbody">${body}</div>`;mn.scrollTop=y;
+  if(!DEP.on)return;depSearchBox();document.getElementById("dpHead").innerHTML=top;const mn=document.getElementById("dpMain"),y=mn.scrollTop;mn.innerHTML=head+`<div class="dpbody">${body}</div>`;mn.scrollTop=y;
   depView.querySelectorAll("[data-dm]").forEach(b=>b.onclick=()=>{DEP.mode=b.dataset.dm;depRender()});
-  depView.querySelectorAll(".dprow").forEach(r=>{r.classList.toggle("sel",+r.dataset.ri===DEP.route);r.onclick=()=>depShowRoute(+r.dataset.ri,r.closest(".dpstop").dataset.st)});
+  depView.querySelectorAll(".dprow").forEach(r=>{r.classList.toggle("sel",+r.dataset.ri===DEP.route);r.onclick=()=>depShowRoute(+r.dataset.ri,r.closest(".dpstop").dataset.st,+r.dataset.hi)});
   depView.querySelectorAll(".dpstop header").forEach(h=>h.onclick=()=>{if(DEP.open)return;DEP.open=h.parentElement.dataset.st;{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depRender()});
   const bk=document.getElementById("dpBack");if(bk)bk.onclick=()=>{DEP.open=null;depRender()};
   document.getElementById("dpRef").onclick=()=>depRefresh(true);
