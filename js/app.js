@@ -2359,7 +2359,7 @@ let meApply=()=>{};
   const B=[151.4,-28.9,154.3,-25.6];                       // same area as the map's maxBounds
   const inArea=p=>p[0]>=B[0]&&p[0]<=B[2]&&p[1]>=B[1]&&p[1]<=B[3];
   const OPTS={enableHighAccuracy:true,maximumAge:5000,timeout:20000};
-  let st="off",wid=null,last=null,first=true,toastT=null;    // st: off | wait | follow | free
+  let st="off",wid=null,last=null,first=true,toastT=null,selfMove=false,noJump=false;    // st: off | wait | follow | free
 
   const css=document.createElement("style");
   css.textContent=
@@ -2381,7 +2381,7 @@ let meApply=()=>{};
   const hdr=document.getElementById("top");if(hdr&&window.ResizeObserver)new ResizeObserver(place).observe(hdr);
 
   const say=(msg,ms)=>{toast.textContent=msg;toast.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>{toast.style.display="none"},ms||7000)};
-  const LBL={off:"Show my location",wait:"Finding your location… tap to cancel",follow:"Following your location. Tap to turn off",free:"Tap to re-centre on your location"};
+  const LBL={off:"Zoom to my location",wait:"Finding your location…",follow:"Following your location",free:"Zoom to my location"};
   function setState(s){st=s;btn.className=s==="off"?"":s;btn.title=btn.ariaLabel=LBL[s];btn.setAttribute("aria-label",LBL[s])}
   setState("off");
 
@@ -2392,13 +2392,15 @@ let meApply=()=>{};
   map.addLayer({id:"me-dot",type:"circle",source:"me",paint:{"circle-color":"#2563eb","circle-radius":["interpolate",["linear"],["zoom"],8,6,16,9],"circle-stroke-color":"#ffffff","circle-stroke-width":3}});
   L.push("me-acc","me-dot");
 
-  function centre(){if(!last||!inArea(last))return;map.easeTo({center:last,zoom:first?Math.max(map.getZoom(),15):map.getZoom(),duration:600});first=false}
+  // selfMove marks our own camera moves (movestart fires inside easeTo), so anything else - you dragging, or the app
+  // flying to a station, a BAU pick or "Show this stop on the map" - stops following instead of being pulled back
+  function centre(){if(!last||!inArea(last))return;selfMove=true;try{map.easeTo({center:last,zoom:first?Math.max(map.getZoom(),15):map.getZoom(),duration:600})}finally{selfMove=false}first=false}
   function ok(p){const c=p.coords,ll=[c.longitude,c.latitude];last=ll;
     // metres to pixels at zoom 0 (512 px world), so the circle scales with zoom; skip it when the fix is very rough
     const r0=c.accuracy&&c.accuracy<2000?c.accuracy/(78271.517*Math.cos(c.latitude*Math.PI/180)):0;
     map.getSource("me").setData(FC([{type:"Feature",properties:{r0},geometry:{type:"Point",coordinates:ll}}]));
     if(!inArea(ll)){if(st==="wait"||st==="follow"){setState("free");say("You're outside the map area (South East Queensland).")}return}
-    if(st==="wait"){setState("follow");first=true;centre()}else if(st==="follow")centre()}
+    if(st==="wait"){if(noJump){noJump=false;setState("free");return}setState("follow");first=true;centre()}else if(st==="follow")centre()}
   function fail(e){
     if(e.code===1){stop();setState("off");
       say(window.isSecureContext?"Location is blocked. On an iPad: Settings > Privacy & Security > Location Services > Safari Websites > While Using, then reload this page.":"Location only works on a secure (https) page.",12000)}
@@ -2406,16 +2408,18 @@ let meApply=()=>{};
   const begin=()=>{if(wid===null)wid=navigator.geolocation.watchPosition(ok,fail,OPTS)};
   const stop=()=>{if(wid!==null){navigator.geolocation.clearWatch(wid);wid=null}};
 
-  btn.onclick=()=>{
-    if(st==="off"){first=true;setState("wait");begin()}
-    else if(st==="free"){setState("follow");first=false;centre()}
-    else{stop();setState("off");last=null;map.getSource("me").setData(FC([]))}};
+  // the button only ever takes you to where you are (turning location off is the switch in UI and settings)
+  btn.onclick=()=>{noJump=false;first=true;
+    if(last&&inArea(last)){setState("follow");centre();begin()}
+    else{setState("wait");begin()}};
   meApply=()=>{const on=meOn();btn.style.display=on?"":"none";if(!on){stop();setState("off");last=null;map.getSource("me").setData(FC([]));toast.style.display="none"}};
   meApply();
   // zoom to you when the map opens (if both switches are on); if Safari's location is blocked it says how to allow it
   if(meOn()&&meStart())btn.click();
   // dragging or zooming the map yourself stops following; the dot keeps updating
-  map.on("movestart",e=>{if(st==="follow"&&e.originalEvent)setState("free")});
+  // any move we didn't make (your finger, or the app opening a stop, BAU station, route or journey) stops following;
+  // if it happens while still finding you on opening, the first fix just shows the dot rather than jumping away
+  map.on("movestart",()=>{if(selfMove)return;if(st==="follow")setState("free");else if(st==="wait"&&window.__ready)noJump=true});
   // save battery: no GPS while the screen is locked or the page is in the background
   document.addEventListener("visibilitychange",()=>{if(st==="off"||!meOn())return;if(document.hidden)stop();else begin()});
 })();
