@@ -1188,13 +1188,26 @@ function showWalking(oi){const {d,show}=PLAN.last;const o=show[oi];
 var cnSnap=null;
 function cnLayers(on){if(on){if(cnSnap)return;cnSnap={};GROUPS.forEach(([g])=>{cnSnap[g]=chipState[g];if(g==="live")return;setGroup(g,false)});chipBox.classList.add("dim")}
   else if(cnSnap){GROUPS.forEach(([g])=>{if(g==="live")return;setGroup(g,cnSnap[g]!=="off")});cnSnap=null;chipBox.classList.remove("dim")}}
+// A ride leg drawn along the route's real shape: walk the shape stop by stop (forward only), so loops and
+// out-and-back routes snap to the right pass; any gap the shape can't explain falls back to a straight hop.
+function legShape(p,from,to,bpos,apos,d){const r=R[p.r],stops=p.s.slice(bpos,apos+1).map(s=>d.xy[s]);if(!r||stops.length<2)return stops;
+  const M=(a,b)=>Math.hypot((a[0]-b[0])*100900,(a[1]-b[1])*111200);let best=null;
+  r.d.forEach((dd,di)=>{const sh=path(p.r,di);if(!sh||sh.length<2)return;let at=0,miss=0,cost=0;const ix=[];
+    for(const c of stops){let bi=-1,bd=1e9;for(let k=at;k<sh.length;k++){const m=M(sh[k],c);if(m<bd){bd=m;bi=k}if(bd<60&&m>bd+250)break}
+      if(bi<0||bd>200){ix.push(-1);miss++;cost+=400}else{ix.push(bi);at=bi;cost+=bd}}
+    if(!best||miss<best.miss||(miss===best.miss&&cost<best.cost))best={sh,ix,miss,cost}});
+  if(!best||best.miss>=stops.length-1)return stops;
+  const out=[stops[0]];for(let k=1;k<stops.length;k++){const a=best.ix[k-1],b=best.ix[k];
+    if(a>=0&&b>a&&b-a<4000){for(let j=a+1;j<b;j++)out.push(best.sh[j])}out.push(stops[k])}
+  return out}
 function drawOption(oi,li){cnLayers(true);const {d,show}=PLAN.last;const o=show[oi];document.querySelectorAll(".cno").forEach(x=>x.classList.toggle("on",+x.dataset.o===oi));
-  const lines=[],walks=[];let bb=null;const ext=c=>{bb=bb?[Math.min(bb[0],c[0]),Math.min(bb[1],c[1]),Math.max(bb[2],c[0]),Math.max(bb[3],c[1])]:[c[0],c[1],c[0],c[1]]};
-  o.legs.forEach((l,i)=>{if(li!=null&&i!==li)return;if(l.type==="ride"){const p=d.p[l.pi];const c=p.s.slice(l.bpos,l.apos+1).map(s=>d.xy[s]);c.forEach(ext);lines.push({type:"Feature",properties:{c:R[p.r].c,mode:"route"},geometry:{type:"LineString",coordinates:c}})}
+  const lines=[],walks=[],rideLegs=[];let bb=null;const ext=c=>{bb=bb?[Math.min(bb[0],c[0]),Math.min(bb[1],c[1]),Math.max(bb[2],c[0]),Math.max(bb[3],c[1])]:[c[0],c[1],c[0],c[1]]};
+  o.legs.forEach((l,i)=>{if(li!=null&&i!==li)return;if(l.type==="ride"){const p=d.p[l.pi];const c=legShape(p,l.from,l.to,l.bpos,l.apos,d);c.forEach(ext);rideLegs.push(c);lines.push({type:"Feature",properties:{c:R[p.r].c,mode:"route"},geometry:{type:"LineString",coordinates:c}})}
     else{const c=l.route?l.route.coords:[l.from==null?epXY(PLAN.from):d.xy[l.from],l.to==null?epXY(PLAN.to):d.xy[l.to]];c.forEach(ext);walks.push({type:"Feature",properties:{c:"#475569"},geometry:{type:"LineString",coordinates:c}})}});
-  map.getSource("hl").setData(FC(lines));map.getSource("hlvar").setData(FC(walks));map.getSource("arrows").setData(FC([]));map.getSource("ends").setData(FC([]));
+  map.getSource("hl").setData(FC(lines));map.getSource("hlvar").setData(FC(walks));webLegs=rideLegs;map.getSource("ends").setData(FC([]));
   const ss=[];o.legs.forEach(l=>{if(l.type==="ride"){ss.push(d.xy[l.from],d.xy[l.to])}});map.getSource("hlstops").setData(FC(ss.map(c=>({type:"Feature",properties:{c:"#111827"},geometry:{type:"Point",coordinates:c}}))));
-  if(bb)map.fitBounds([[bb[0],bb[1]],[bb[2],bb[3]]],{padding:{top:170,bottom:60,left:innerWidth>640?560:30,right:40},duration:700,maxZoom:16})}
+  if(bb)map.fitBounds([[bb[0],bb[1]],[bb[2],bb[3]]],{padding:{top:170,bottom:60,left:innerWidth>640?560:30,right:40},duration:700,maxZoom:16});
+  placeArrows()}
 async function planLive(show){let tf;try{tf=await getTrips()}catch(e){return}const {d}=PLAN.last;
   show.forEach((o,oi)=>{const l=o.legs.find(x=>x.type==="ride");const el=document.getElementById("cnLive"+oi);if(!l||!el)return;const p=d.p[l.pi];const key=d.s[l.from];const ids=new Set([key,...(KIDS[key]||[])]);
     for(const e of tf.entity){const tu=e.tu;if(!tu||!tu.stu||riOfRoute(tu.trip&&tu.trip.route)!==p.r)continue;
