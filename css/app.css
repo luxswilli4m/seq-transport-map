@@ -715,3 +715,7 @@ body.light .dptabs{background:#0f172a12}
 .dptabs button.on{background:#E463A4;color:#fff;opacity:1}
 #depView .dphead h2{font-size:24px}
 @media (max-width:400px){.dptabs button{padding:7px 8px;font-size:12px}.dpref{width:38px;height:38px;font-size:19px}}
+/* Departures: a stop opened from the list gets the same round ‹ back button as the other child cards (#panel .x) */
+.dphead .dpht{flex:1;min-width:0}
+.dpback{flex:none;align-self:center;width:40px;height:40px;border-radius:50%;border:0;background:var(--hover);color:var(--ink);cursor:pointer;font-size:22px;line-height:1;margin-right:-2px}
+body.phone .dpback{width:44px;height:44px}
