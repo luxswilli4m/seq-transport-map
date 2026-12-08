@@ -2459,6 +2459,11 @@ function depShowRoute(ri,stopId,hi){DEP.route=ri;clearHL();focusRoutes=new Set([
   const side=!isPhone()&&innerWidth>900;   // card on the left: keep the route to its right; phone/portrait: above the sheet
   if(bb)map.fitBounds([[bb[0],bb[1]],[bb[2],bb[3]]],{padding:side?{top:tb+20,bottom:30,left:vr.right+20,right:40}:{top:tb+20,bottom:innerHeight-vr.top+20,left:30,right:30},duration:700,maxZoom:15});
   depView.querySelectorAll(".dprow").forEach(r=>r.classList.toggle("sel",+r.dataset.ri===ri))}
+// tapping a stop's name zooms the map to it (close enough for platforms), kept clear of the card
+function depZoom(id){const s=ST[id];if(!s)return;DEP.route=null;focusRoutes=null;clearHL();setSel(id);syncVehVis();const side=!isPhone()&&innerWidth>900;if(!side&&(DEP.sheet==null||DEP.sheet>0.6))depSheet(0.5);
+  // offset (not padding, which MapLibre would keep for later moves) puts the stop in the middle of the uncovered map
+  const tb=depTB(),vr=depView.getBoundingClientRect(),off=side?[vr.right/2,tb/2]:[0,(tb+vr.top)/2-innerHeight/2];
+  map.flyTo({center:[s[2],s[1]],zoom:Math.max(map.getZoom(),16.5),offset:off,duration:700})}
 function depWalk(m){return Math.max(1,Math.round(m*1.25/80))}
 function depMinTxt(d){return d<=0?"Now":d<60?`${d}<small>min</small>`:clock(DEP_NOW()+d).replace(" ","<small>")+"</small>"}
 const DEP_NOW=()=>bneNow().min;
@@ -2532,7 +2537,7 @@ async function depRender(){if(!DEP.on)return;await ensureCal();
   if(!DEP.on)return;depSearchBox();document.getElementById("dpHead").innerHTML=top;const mn=document.getElementById("dpMain"),y=mn.scrollTop;mn.innerHTML=head+`<div class="dpbody">${body}</div>`;mn.scrollTop=y;
   depView.querySelectorAll("[data-dm]").forEach(b=>b.onclick=()=>{DEP.mode=b.dataset.dm;depRender()});
   depView.querySelectorAll(".dprow").forEach(r=>{r.classList.toggle("sel",+r.dataset.ri===DEP.route);r.onclick=()=>depShowRoute(+r.dataset.ri,r.closest(".dpstop").dataset.st,+r.dataset.hi)});
-  depView.querySelectorAll(".dpstop header").forEach(h=>h.onclick=()=>{if(DEP.open)return;DEP.open=h.parentElement.dataset.st;{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depRender()});
+  depView.querySelectorAll(".dpstop header").forEach(h=>h.onclick=()=>{const id=h.parentElement.dataset.st;depZoom(id);if(DEP.open)return;DEP.open=id;{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depRender()});
   const bk=document.getElementById("dpBack");if(bk)bk.onclick=()=>{DEP.open=null;depRender()};
   // Nearby always means where you are now: tapping it after searching a place comes back to you
   depView.querySelectorAll("[data-dt]").forEach(b=>b.onclick=()=>{const back=b.dataset.dt==="near"&&DEP.src!=="Near you";DEP.tab=b.dataset.dt;if(back){DEP.open=null;DEP.ll=null}try{localStorage.setItem("seqmap_deptab",DEP.tab)}catch(e){}{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depMain("Loading departures…");depRefresh(false)});
