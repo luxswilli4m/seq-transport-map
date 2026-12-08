@@ -707,3 +707,11 @@ body.light #northBtn{background:#fff;color:#1b2433}
 html.see #panel,html.see #depView{text-shadow:0 0 calc(var(--ta) * 6px) var(--panel-s)}
 /* anything that floats over other content (drop-downs, suggestions, menus, sticky table headers, popups) stays solid
    whatever the transparency setting, so text underneath never shows through */
+/* Departures: Nearby / Saved / BAU tabs beside the locate-again button */
+.dpright{display:flex;align-items:center;gap:8px;flex:none}
+.dptabs{display:flex;gap:2px;padding:3px;border-radius:999px;background:#ffffff14}
+body.light .dptabs{background:#0f172a12}
+.dptabs button{border:0;border-radius:999px;padding:7px 11px;font:600 13px system-ui,sans-serif;background:none;color:inherit;cursor:pointer;opacity:.8}
+.dptabs button.on{background:#E463A4;color:#fff;opacity:1}
+#depView .dphead h2{font-size:24px}
+@media (max-width:400px){.dptabs button{padding:7px 8px;font-size:12px}.dpref{width:38px;height:38px;font-size:19px}}

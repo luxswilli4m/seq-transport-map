@@ -981,7 +981,7 @@ map.on("click",e=>{if(!pjOn)return;const box=[[e.point.x-7,e.point.y-7],[e.point
     // land close enough for the platform areas and numbers (they appear from zoom 15.5 and 16); a plain station tap stops at 15
     const s=ST[id];map.flyTo({center:[s[2],s[1]],zoom:Math.max(map.getZoom(),16.5),duration:600})});wire();
   // the list itself comes from tools/bau.json via data/platforms.json, so adding a station there updates this menu
-  fetch(BASE+"data/platforms.json"+DV).then(r=>r.json()).then(P=>{if(!P.bau||!P.bau.length)return;
+  fetch(BASE+"data/platforms.json"+DV).then(r=>r.json()).then(P=>{if(!P.bau||!P.bau.length)return;window.__bau=P.bau.filter(m=>ST[m.id]);
     w.querySelector(".moremenu").innerHTML=P.bau.map(m=>`<button data-bau="${esc(m.id)}" role="menuitem"><b>${esc(m.name)}</b><span>${esc(m.sub)}</span></button>`).join("");sortMenu(w.querySelector(".moremenu"));wire()}).catch(()=>{});
   document.addEventListener("click",e=>{if(!w.contains(e.target))set(false)});document.addEventListener("keydown",e=>{if(e.key==="Escape")set(false)})})();
 // ---------- Journey Search (was Best connections): stop/station to stop/station planner (data/plan/<day>.json, built weekly)
@@ -2423,7 +2423,7 @@ let meApply=()=>{};
 // The Departures button on the top bar switches it on; the rest of the map's buttons and layers are hidden
 // until it's switched off again, when everything comes back as it was. Uses the same timetables and live
 // predictions as stop cards. Location comes from the device (if My location is allowed) or the map centre.
-const DEP={dup:new Set(),dupMode:new Set(),on:false,ll:null,src:"",stops:[],mode:"all",open:null,timer:null,tick:null,preds:[],liveAt:0};
+const DEP={tab:(()=>{try{return localStorage.getItem("seqmap_deptab")||"near"}catch(e){return "near"}})(),bau:[],dup:new Set(),dupMode:new Set(),on:false,ll:null,src:"",stops:[],mode:"all",open:null,timer:null,tick:null,preds:[],liveAt:0};
 const depView=document.createElement("div");depView.id="depView";depView.setAttribute("role","region");depView.setAttribute("aria-label","Departures near you");document.body.appendChild(depView);
 const depBtn=document.getElementById("depBtn");
 const DEP_RADIUS=900,DEP_MAX=10;
@@ -2507,11 +2507,15 @@ async function depQuiet(id){const s=ST[id];const t=await loadTT(s);const ents=t[
   if(nextE)parts.push(`<b>Next:</b> ${clock(next)} today · ${lbl(nextE)}`);else if(tmrE)parts.push(`<b>Next:</b> ${clock(tmr)} tomorrow · ${lbl(tmrE)}`);else parts.push(`<b>Next:</b> none in the current timetable`);
   if(lastE)parts.push(`<b>Last today:</b> ${clock(last)} · ${lbl(lastE)}`);
   return `<div class="dpquiet">${parts.map(x=>`<div>${x}</div>`).join("")}</div>`}
+// BAU tab: the stations in the BAU menu (tools/bau.json), so it follows that list automatically
+function depBauIds(){const out=[];for(const m of (window.__bau||[])){if(!ST[m.id])continue;if(ST[m.id][5]&&ST[m.id][5].length&&!out.includes(m.id))out.push(m.id)}return out}
 function depKindOk(id){if(DEP.mode==="all")return true;const k=MODE_OF(ST[id][3]);return k===DEP.mode}
 async function depRender(){if(!DEP.on)return;await ensureCal();
-  const near=DEP.stops.filter(([id])=>depKindOk(id)),nearSet=new Set(near.map(x=>x[0])),fav=FAV.stops.filter(id=>ST[id]&&depKindOk(id)&&!nearSet.has(id));
-  const top=`<div class="dphead"><div><h2>${DEP.open?esc(shortName(ST[DEP.open][0])):"Departures"}</h2><div class="dpsub">${DEP.open?`<button class="dplink" id="dpBack">‹ All nearby</button>`:esc(DEP.src)}${DEP.liveAt?` · live ${new Date(DEP.liveAt).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour:"numeric",minute:"2-digit"})}`:""}</div></div><button class="dpref" id="dpRef" title="Refresh" aria-label="Refresh">↻</button></div>`;
-  const head=(DEP.open?"":`<div class="dpmodes">${[["all","All"],["train","Train"],["bus","Bus"],["tram","G:link"],["ferry","Ferry"]].map(([k,t])=>`<button data-dm="${k}" class="${DEP.mode===k?"on":""}">${t}</button>`).join("")}</div>`);
+  const dOf=id=>DEP.ll&&ST[id]?dist([0,DEP.ll[1],DEP.ll[0]],ST[id]):null;
+  const tabIds=DEP.tab==="saved"?FAV.stops.filter(id=>ST[id]):DEP.tab==="bau"?depBauIds():null;
+  const near=tabIds?tabIds.filter(depKindOk).map(id=>[id,dOf(id)]).sort((a,b)=>(a[1]??1e9)-(b[1]??1e9)):DEP.stops.filter(([id])=>depKindOk(id)),nearSet=new Set(near.map(x=>x[0])),fav=tabIds?[]:FAV.stops.filter(id=>ST[id]&&depKindOk(id)&&!nearSet.has(id));
+  const top=`<div class="dphead"><div><h2>${DEP.open?esc(shortName(ST[DEP.open][0])):"Departures"}</h2><div class="dpsub">${DEP.open?`<button class="dplink" id="dpBack">‹ ${DEP.tab==="saved"?"Saved stops":DEP.tab==="bau"?"BAU stations":"All nearby"}</button>`:DEP.tab==="saved"?"Your saved stops":DEP.tab==="bau"?"BAU stations":esc(DEP.src)}${DEP.liveAt?` · live ${new Date(DEP.liveAt).toLocaleTimeString("en-AU",{timeZone:"Australia/Brisbane",hour:"numeric",minute:"2-digit"})}`:""}</div></div><div class="dpright">${DEP.open?"":`<div class="dptabs" role="tablist">${[["near","Nearby"],["saved","Saved"],["bau","BAU"]].map(([k,t])=>`<button role="tab" data-dt="${k}" aria-selected="${DEP.tab===k}" class="${DEP.tab===k?"on":""}">${t}</button>`).join("")}</div>`}<button class="dpref" id="dpRef" title="Find stops near me again" aria-label="Find stops near me again">↻</button></div></div>`;
+  const head=(DEP.open||(tabIds&&!tabIds.length)?"":`<div class="dpmodes">${[["all","All"],["train","Train"],["bus","Bus"],["tram","G:link"],["ferry","Ferry"]].map(([k,t])=>`<button data-dm="${k}" class="${DEP.mode===k?"on":""}">${t}</button>`).join("")}</div>`);
   const card=async(id,d,isFav)=>{const list=await depList(id,DEP.open?20:4);const s=ST[id];
     return `<section class="dpstop" data-st="${id}"><header><b>${FAV.stops.includes(id)?"★ ":""}${esc(shortName(s[0]))}${DEP.dup.has(shortName(s[0]))?` <em>${DEP.dupMode.has(shortName(s[0]))?MODE_LBL[MODE_OF(s[3])]:list.length?"towards "+esc(cleanHead(TT.cal.hs[list[0].hi])):""}</em>`:""}</b><span>${d!=null&&d<2500?`${Math.round(d/10)*10} m · ${depWalk(d)} min walk`:d!=null?`${(d/1000).toFixed(d<10000?1:0)} km away`:isFav?"Saved stop":""}</span></header>${list.length?list.map(x=>depRow(id,x)).join(""):await depQuiet(id)}</section>`};
   {const c={};[...fav,...near.map(x=>x[0])].forEach(id=>{const n=shortName(ST[id][0]);c[n]=(c[n]||0)+1});DEP.dup=new Set(Object.keys(c).filter(k=>c[k]>1));
@@ -2520,16 +2524,17 @@ async function depRender(){if(!DEP.on)return;await ensureCal();
   let body;
   if(DEP.open)body=await card(DEP.open,DEP.ll?dist([0,DEP.ll[1],DEP.ll[0]],ST[DEP.open]):null,FAV.stops.includes(DEP.open))+`<div class="dpfoot"><button class="dplink" id="dpMap">Show this stop on the map</button></div>`;
   else{const parts=[];for(const [id,d] of near)parts.push(await card(id,d,false));if(fav.length){parts.push(`<h3 class="dpsec">Saved stops</h3>`);for(const id of fav)parts.push(await card(id,null,true))}
-    body=parts.join("")||`<div class="dpnone">No stops within ${DEP_RADIUS} m${DEP.mode!=="all"?" for this mode":""}. Move the map closer to a stop, or turn on My location in UI and settings.</div>`}
+    body=parts.join("")||(DEP.tab==="saved"?`<div class="dpnone">No saved stops${FAV.stops.length?" for this mode":" yet"}. Tap ☆ on any stop on the map to save it, and it'll show here.</div>`:DEP.tab==="bau"?`<div class="dpnone">${depBauIds().length?"No BAU stations for this mode.":"The BAU station list is still loading."}</div>`:`<div class="dpnone">No stops within ${DEP_RADIUS} m${DEP.mode!=="all"?" for this mode":""}. Move the map closer to a stop, or turn on My location in UI and settings.</div>`)}
   if(!DEP.on)return;depSearchBox();document.getElementById("dpHead").innerHTML=top;const mn=document.getElementById("dpMain"),y=mn.scrollTop;mn.innerHTML=head+`<div class="dpbody">${body}</div>`;mn.scrollTop=y;
   depView.querySelectorAll("[data-dm]").forEach(b=>b.onclick=()=>{DEP.mode=b.dataset.dm;depRender()});
   depView.querySelectorAll(".dprow").forEach(r=>{r.classList.toggle("sel",+r.dataset.ri===DEP.route);r.onclick=()=>depShowRoute(+r.dataset.ri,r.closest(".dpstop").dataset.st,+r.dataset.hi)});
   depView.querySelectorAll(".dpstop header").forEach(h=>h.onclick=()=>{if(DEP.open)return;DEP.open=h.parentElement.dataset.st;{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depRender()});
   const bk=document.getElementById("dpBack");if(bk)bk.onclick=()=>{DEP.open=null;depRender()};
-  document.getElementById("dpRef").onclick=()=>depRefresh(true);
+  document.getElementById("dpRef").onclick=()=>{if(DEP.tab!=="near"){DEP.tab="near";try{localStorage.setItem("seqmap_deptab","near")}catch(e){}}depRefresh(true)};
+  depView.querySelectorAll("[data-dt]").forEach(b=>b.onclick=()=>{DEP.tab=b.dataset.dt;try{localStorage.setItem("seqmap_deptab",DEP.tab)}catch(e){}{const mn=document.getElementById("dpMain");if(mn)mn.scrollTop=0}depMain("Loading departures…");depRefresh(false)});
   const mp=document.getElementById("dpMap");if(mp)mp.onclick=()=>{const id=DEP.open;depSet(false);openStop(id,true)}}
 async function depRefresh(relocate){if(relocate||!DEP.ll){DEP.placed=false;await depLocate();DEP.stops=depNearby(DEP.ll)}
-  const ids=[...FAV.stops,...DEP.stops.map(x=>x[0]),...(DEP.open?[DEP.open]:[])].flatMap(id=>[id,...(KIDS[id]||[])]);await depLive(ids);depRender()}
+  const ids=[...FAV.stops,...DEP.stops.map(x=>x[0]),...(DEP.tab==="bau"?depBauIds():[]),...(DEP.open?[DEP.open]:[])].flatMap(id=>[id,...(KIDS[id]||[])]);await depLive(ids);depRender()}
 function depSet(on){DEP.on=on;document.body.classList.toggle("dep",on);depBtn.classList.toggle("on",on);depBtn.setAttribute("aria-pressed",on);depBtn.textContent=on?"Back to map":"Departures";
   try{localStorage.setItem("seqmap_dep",on?"1":"0")}catch(e){}
   clearInterval(DEP.timer);clearInterval(DEP.tick);
