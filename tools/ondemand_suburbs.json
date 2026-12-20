@@ -1,7 +1,7 @@
 {
 "_help": "Suburb borders for on-demand areas described by suburb names (tools/od_suburbs.py). Rebuilt when Overture Maps publishes a new release or the names change.",
 "eagle heights|north tamborine|tamborine mountain": {
-"release": "2026-11-18.0",
+"release": "2026-12-16.0",
 "names": [
 "Tamborine Mountain",
 "North Tamborine",
